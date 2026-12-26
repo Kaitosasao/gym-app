@@ -166,7 +166,7 @@ export async function restoreBackup(backup: Backup): Promise<void> {
   const names = TABLE_NAMES.filter((n) => backup.hasPhotos || !PHOTO_TABLES.includes(n));
   const saved = backup.tables.settings?.find((s) => s.id === 'app');
   const settings = {
-    ...defaultSettings(),
+    ...defaultSettings(globalThis.navigator?.language),
     ...saved,
     id: 'app',
     onboardedAt: (saved?.onboardedAt as number | null | undefined) ?? Date.now(),

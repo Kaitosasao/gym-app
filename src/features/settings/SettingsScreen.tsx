@@ -1,5 +1,5 @@
 import { DatabaseBackup, FileDown, HeartPulse, Info, Target } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { applyUpdate, useUpdateReady } from '@/app/updates';
 import { updateSettings } from '@/data/settings';
 import { usePlans, useSettings } from '@/data/stores';
@@ -8,7 +8,7 @@ import { effortChoices, effortName } from '@/domain/effort';
 import { BARS, EXTRA_PLATES, PLATES, withUnits } from '@/domain/settings';
 import type { Settings } from '@/domain/types';
 import { formatWeight, sameWeight } from '@/domain/units';
-import { attempt, Button, Card, Chips, List, Notice, Row, Screen, Section, Segmented, Select, Switch, toast } from '@/ui';
+import { attempt, Button, Card, Chips, List, Notice, Row, Screen, Section, Segmented, Select, Switch, TextField, toast } from '@/ui';
 
 const set = (change: Partial<Omit<Settings, 'id'>>) => void attempt('Couldn’t save that.', () => updateSettings(change));
 
@@ -19,6 +19,16 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** Keeps what's typed itself, so a slow save never swallows a letter. */
+function NameField() {
+  const [name, setName] = useState(useSettings().name);
+  const change = (next: string) => {
+    setName(next);
+    set({ name: next });
+  };
+  return <TextField label="Your name" value={name} onChange={change} maxLength={20} autoCapitalize="words" hint="Only used to say hi on Today. It stays on this phone." />;
 }
 
 export function SettingsScreen() {
@@ -40,6 +50,12 @@ export function SettingsScreen() {
         <Row to="/health" icon={<HeartPulse size={20} />} title="Fitbit data" detail={s.lastHealthSyncAt ? `Last update ${relativeDayInText(dayKey(s.lastHealthSyncAt))}` : 'Not connected'} />
         <Row to="/progress/goals" icon={<Target size={20} />} title="Goals per muscle" />
       </List>
+
+      <Section title="You">
+        <Card>
+          <NameField />
+        </Card>
+      </Section>
 
       <Section title="Units and look">
         <Card>

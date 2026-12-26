@@ -570,6 +570,8 @@ export type EffortScale = 'rir' | 'rpe';
 export interface Settings {
   id: 'app';
   onboardedAt: Timestamp | null;
+  /** What Today calls the user. Empty means no greeting. */
+  name: string;
   units: Units;
   effortScale: EffortScale;
   theme: 'system' | 'light' | 'dark';

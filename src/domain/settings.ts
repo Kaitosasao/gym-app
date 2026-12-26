@@ -31,6 +31,7 @@ export function defaultSettings(locale = 'en-GB'): Settings {
   return {
     id: 'app',
     onboardedAt: null,
+    name: '',
     units,
     effortScale: 'rir',
     theme: 'system',

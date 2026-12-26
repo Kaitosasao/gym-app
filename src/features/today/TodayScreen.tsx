@@ -55,7 +55,7 @@ export function TodayScreen() {
 
   return (
     <Screen
-      title="Today"
+      title={settings.name.trim() ? `Hi ${settings.name.trim()}` : 'Today'}
       overline={formatDay(today, 'weekday')}
       actions={
         <IconLink label="Settings" to="/settings">
