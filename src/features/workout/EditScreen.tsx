@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { goBack, navigate, useLocation } from '@/app/router';
 import { clearDraft, readDraft, writeDraft } from '@/data/drafts';
 import { snapshot } from '@/data/live';
-import { exercisesStore, routinesStore, useWorkouts } from '@/data/stores';
-import { saveWorkout, timeOfDayName } from '@/data/workouts';
+import { exercisesStore, routinesStore, useWorkouts, workoutsStore } from '@/data/stores';
+import { advanceRotation, saveWorkout, timeOfDayName } from '@/data/workouts';
 import { addDays, dayKey, timeInputValue } from '@/domain/dates';
 import { newId } from '@/domain/ids';
 import { countOpenSets, isDone } from '@/domain/sessions';
@@ -175,6 +175,7 @@ function Editing({ original, isNew }: { original: Workout; isNew: boolean }) {
       }),
     );
     if (saved) {
+      if (isNew && !snapshot(workoutsStore).some((w) => w.startedAt > saved.startedAt)) await advanceRotation(saved);
       leave();
       if (isNew) navigate(`/history/${saved.id}`, { replace: true });
       else goBack(back);

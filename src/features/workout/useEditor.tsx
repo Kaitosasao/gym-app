@@ -6,6 +6,7 @@ import { effortChoices, effortHint, effortName } from '@/domain/effort';
 import { barWeight, exerciseOr } from '@/domain/exercises';
 import { fieldsFor, ghostValues, missingField, resolveValues, type ValueKey } from '@/domain/prefill';
 import { incrementFor } from '@/domain/progression';
+import { shows } from '@/domain/parts';
 import { RECORD_NAMES, recordsBroken, recordsInSession } from '@/domain/records';
 import { rulesForExercise } from '@/domain/rehab';
 import { isDone, sessionsFor } from '@/domain/sessions';
@@ -286,7 +287,7 @@ export function useEditor(
           </Button>
         ) : bar !== null && value !== null ? (
           <PlateGuide weightKg={value} barKg={bar} platesKg={settings.platesKg} units={units} />
-        ) : field !== 'weightKg' && field !== 'meters' && exercise.metric !== 'cardio' && set.kind !== 'warmup' ? (
+        ) : field !== 'weightKg' && field !== 'meters' && exercise.metric !== 'cardio' && set.kind !== 'warmup' && shows(settings, 'effort') ? (
           <EffortChips scale={effortScale} value={set.rpe} onChange={(rpe) => void editSet(entry.id, set.id, { rpe })} />
         ) : null}
       </Pad>
@@ -401,7 +402,7 @@ export function useEditor(
                   icon: <Timer size={20} />,
                   onSelect: () => setOpen({ kind: 'rest', entryId: entryOpen.id }),
                 },
-                entryExercise.unilateral && {
+                entryExercise.unilateral && (entryOpen.splitSides || shows(settings, 'setExtras')) && {
                   label: entryOpen.splitSides ? 'Log both sides together' : 'Log left and right apart',
                   icon: <Columns2 size={20} />,
                   onSelect: () =>
@@ -468,7 +469,8 @@ export function useEditor(
           set={setOpenNow}
           title={`${entryExercise.name}${setOpenNow.side ? `, ${SIDE_NAMES[setOpenNow.side].toLowerCase()}` : ''}`}
           scale={effortScale}
-          rateable={entryExercise.metric !== 'cardio'}
+          rateable={entryExercise.metric !== 'cardio' && (setOpenNow.rpe !== null || shows(settings, 'effort'))}
+          drops={setOpenNow.kind === 'drop' || shows(settings, 'setExtras')}
           onChange={(c) => {
             const before = setOpenNow;
             void editSet(entryOpen.id, before.id, c).then(() => c.kind && checkEdited(entryOpen.id, before));
@@ -594,6 +596,7 @@ function SetSheet({
   title,
   scale,
   rateable,
+  drops,
   onChange,
   onRemove,
   onClose,
@@ -602,6 +605,7 @@ function SetSheet({
   title: string;
   scale: 'rir' | 'rpe';
   rateable: boolean;
+  drops: boolean;
   onChange: (change: Partial<Pick<WorkoutSet, 'kind' | 'rpe' | 'note'>>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -635,7 +639,7 @@ function SetSheet({
           options={[
             { value: 'warmup', label: 'Warm-up' },
             { value: 'working', label: 'Working' },
-            { value: 'drop', label: 'Drop set' },
+            ...(drops ? [{ value: 'drop' as const, label: 'Drop set' }] : []),
           ]}
         />
         {rateable && set.kind !== 'warmup' && (

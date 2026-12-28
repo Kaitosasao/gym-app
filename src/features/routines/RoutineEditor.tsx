@@ -7,6 +7,7 @@ import { weekdayName, weekOrder } from '@/domain/dates';
 import { describeRest, describeTarget } from '@/domain/describe';
 import { effortChoices, effortName } from '@/domain/effort';
 import { exerciseOr } from '@/domain/exercises';
+import { shows } from '@/domain/parts';
 import { newRoutineItem, restSecondsFor } from '@/domain/goals';
 import type { Exercise, Id, ProgressionMethod, Routine, RoutineItem } from '@/domain/types';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
@@ -237,7 +238,8 @@ function ItemSheet({
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const { effortScale } = useSettings();
+  const settings = useSettings();
+  const { effortScale } = settings;
   const timed = exercise.metric === 'time' || exercise.metric === 'cardio';
   const rests = [...new Set([...RESTS, ...(item.restSec === null ? [] : [item.restSec])])].sort((a, b) => a - b);
   return (
@@ -272,7 +274,7 @@ function ItemSheet({
         />
         {!timed && (
           <>
-            <Select
+            {(item.method !== null || shows(settings, 'setExtras')) && <Select
               label="How to get stronger"
               value={item.method ?? 'goal'}
               onChange={(v) => onChange({ method: v === 'goal' ? null : (v as ProgressionMethod) })}
@@ -282,8 +284,8 @@ function ItemSheet({
                 { value: 'linear', label: 'More weight every time' },
                 { value: 'manual', label: 'I decide myself' },
               ]}
-            />
-            <Select
+            />}
+            {(item.targetRpe !== null || shows(settings, 'effort')) && <Select
               label={`Target effort (${effortName(effortScale)})`}
               value={item.targetRpe === null ? 'none' : String(item.targetRpe)}
               onChange={(v) => onChange({ targetRpe: v === 'none' ? null : Number(v) })}
@@ -291,7 +293,7 @@ function ItemSheet({
                 { value: 'none', label: 'None' },
                 ...effortChoices(effortScale).map((c) => ({ value: String(c.rpe), label: `${c.label}: ${c.hint}` })),
               ]}
-            />
+            />}
           </>
         )}
         <TextArea label="Note" value={item.note} onChange={(note) => onChange({ note })} rows={2} />

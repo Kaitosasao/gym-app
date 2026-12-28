@@ -13,6 +13,7 @@ export async function updateSettings(
     db.transaction('rw', db.settings, async () => {
       const before: Settings = { ...defaultSettings(), ...(await db.settings.get('app')) };
       const next = typeof change === 'function' ? change(before) : { ...before, ...change };
+      if (next === before) return before;
       return await put(db.settings, withTimes(before, { ...next, id: 'app' }));
     }),
   );

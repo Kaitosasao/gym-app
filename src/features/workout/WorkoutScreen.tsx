@@ -6,6 +6,7 @@ import { countDoneSets, lastActivity } from '@/domain/sessions';
 import { generalLimits } from '@/domain/rehab';
 import type { Workout } from '@/domain/types';
 import { formatClock, formatMinutes } from '@/domain/units';
+import { WorkoutImpact } from '@/features/joints/WorkoutImpact';
 import { attempt, Button, confirm, EmptyState, LinkButton, Menu, Notice, Screen, useNow } from '@/ui';
 import styles from './Editor.module.css';
 import { discard, finish } from './finish';
@@ -86,6 +87,7 @@ function Active({ workout }: { workout: Workout }) {
         </EmptyState>
       )}
       <GeneralLimits />
+      <WorkoutImpact workout={workout} />
       {workout.note && <Notice title="Note">{workout.note}</Notice>}
       {list}
       {sheet && (

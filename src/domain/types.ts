@@ -296,6 +296,8 @@ export interface Program {
   summary: string;
   daysPerWeek: number;
   goal: GoalType;
+  /** The routines follow each other, whatever the weekday. */
+  rotation?: boolean;
   routines: {
     name: string;
     weekdays: Weekday[];

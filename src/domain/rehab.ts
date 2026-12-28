@@ -17,6 +17,7 @@ import type {
   Side,
   Units,
 } from './types';
+import { trainsLegs } from './impact';
 import { formatNumber, formatWeight, heavier } from './units';
 
 /**
@@ -60,6 +61,8 @@ export interface ExerciseRules {
    * the user may add weight alone. The app then repeats, never increases.
    */
   holdLoad: boolean;
+  /** Why it holds back, when that isn't the rehab plan. */
+  holdReason?: string;
   /** Stop level for pain (0 to 10); null when this exercise isn't rehab related. */
   painStop: number | null;
 }
@@ -160,6 +163,12 @@ export function rulesForExercise(
   rules.cautions = [...new Set(rules.cautions)];
   rules.notes = [...new Set(rules.notes)];
   return related || rules.ownMaxKg !== null ? rules : NO_RULES;
+}
+
+/** After a reported problem the app repeats the last weights for the legs, and says why. */
+export function holdForProblem(rules: ExerciseRules, exercise: Pick<LibraryExercise, 'muscles'>, problem: string | null): ExerciseRules {
+  if (problem === null || !trainsLegs(exercise)) return rules;
+  return { ...rules, holdLoad: true, holdReason: `You reported ${problem} after training, so this doesn’t go up. Ask your physio what you can do.` };
 }
 
 /** Limits for everything, not for one exercise or muscle. They show at the top of a workout. */

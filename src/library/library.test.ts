@@ -73,7 +73,8 @@ describe('search', () => {
 describe('starter programs', () => {
   it('only use exercises that exist, with sensible targets', () => {
     for (const p of PROGRAMS) {
-      expect(new Set(p.routines.flatMap((r) => r.weekdays)).size, p.id).toBe(p.daysPerWeek);
+      if (p.rotation) expect(p.routines.flatMap((r) => r.weekdays)).toEqual([]);
+      else expect(new Set(p.routines.flatMap((r) => r.weekdays)).size, p.id).toBe(p.daysPerWeek);
       for (const item of p.routines.flatMap((r) => r.items)) {
         const e = LIBRARY_BY_ID.get(item.exerciseId);
         expect(e, item.exerciseId).toBeDefined();

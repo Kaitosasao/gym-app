@@ -2,7 +2,7 @@
 export const TABS = [
   { id: 'today', name: 'Today', to: '/', sections: ['', 'settings'] },
   { id: 'routines', name: 'Routines', to: '/routines', sections: ['routines', 'programs', 'exercises'] },
-  { id: 'history', name: 'History', to: '/history', sections: ['history'] },
+  { id: 'history', name: 'History', to: '/history', sections: ['history', 'log-past'] },
   { id: 'progress', name: 'Progress', to: '/progress', sections: ['progress'] },
-  { id: 'body', name: 'Body', to: '/body', sections: ['body', 'rehab', 'health'] },
+  { id: 'body', name: 'Body', to: '/body', sections: ['body', 'rehab', 'health', 'impact', 'check', 'injuries'] },
 ] as const;

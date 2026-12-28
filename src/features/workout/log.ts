@@ -88,7 +88,7 @@ export function useDraftLog(start: Workout, advise: boolean): { log: Log; draft:
 /** What was known on that day: nothing from later may shape its numbers. */
 export async function contextBefore(ids: readonly Id[], startedAt: number, day: DayKey): Promise<TrainingContext> {
   const context = await data.loadContext(ids);
-  return { ...context, history: context.history.filter((w) => w.startedAt < startedAt), today: day };
+  return { ...context, problem: null, history: context.history.filter((w) => w.startedAt < startedAt), today: day };
 }
 
 /** Active rehab plans that have something to say about this exercise. */

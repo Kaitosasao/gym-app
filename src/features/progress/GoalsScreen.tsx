@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { setGoals } from '@/data/goals';
-import { useGoals } from '@/data/stores';
+import { useGoals, useSettings } from '@/data/stores';
 import { dayKey } from '@/domain/dates';
 import { GOAL_DEFAULTS } from '@/domain/defaults';
 import { makeGoal, regionGoalType, weeklyTarget } from '@/domain/goals';
+import { shows } from '@/domain/parts';
 import { MUSCLE_NAMES, musclesIn, REGION_NAMES, REGIONS } from '@/domain/muscles';
 import type { GoalType, Muscle, Region } from '@/domain/types';
 import { attempt, Card, confirm, List, Row, Screen, Section, Select, Tag, toast } from '@/ui';
@@ -14,6 +15,7 @@ const TYPES: GoalType[] = ['hypertrophy', 'strength', 'general', 'rehab'];
 
 export function GoalsScreen() {
   const goals = useGoals();
+  const single = shows(useSettings(), 'muscleGoals');
   const [editing, setEditing] = useState<Muscle | null>(null);
 
   const setRegion = async (region: Region, type: GoalType) => {
@@ -53,7 +55,7 @@ export function GoalsScreen() {
                 options={[...(type === 'mixed' ? [{ value: 'mixed' as const, label: 'Different per muscle' }] : []), ...TYPES.map((t) => ({ value: t, label: GOAL_DEFAULTS[t].label }))]}
               />
             </Card>
-            <List>
+            {single && <List>
               {musclesIn(region).map((m) => {
                 const g = goals[m];
                 const t = weeklyTarget(g);
@@ -66,7 +68,7 @@ export function GoalsScreen() {
                   />
                 );
               })}
-            </List>
+            </List>}
           </Section>
         );
       })}

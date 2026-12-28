@@ -2,6 +2,7 @@ import { bodyRoutes } from '@/features/body/routes';
 import { exerciseRoutes } from '@/features/exercises/routes';
 import { healthRoutes } from '@/features/health/routes';
 import { historyRoutes } from '@/features/history/routes';
+import { jointRoutes } from '@/features/joints/routes';
 import { progressRoutes } from '@/features/progress/routes';
 import { rehabRoutes } from '@/features/rehab/routes';
 import { routineRoutes } from '@/features/routines/routes';
@@ -22,6 +23,7 @@ export const ROUTES: readonly RouteDefinition[] = [
   ...historyRoutes,
   ...progressRoutes,
   ...bodyRoutes,
+  ...jointRoutes,
   ...rehabRoutes,
   ...healthRoutes,
   ...settingsRoutes,

@@ -126,7 +126,7 @@ export function Screen({ title, back, actions, overline, footer, heading, childr
           {children}
         </div>
       </main>
-      {footer && <div className={styles.footer}>{footer}</div>}
+      {footer && <div className={styles.footer} data-dock>{footer}</div>}
     </>
   );
 }

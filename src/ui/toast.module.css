@@ -11,8 +11,8 @@
   pointer-events: none;
 }
 
-/* During rest the bottom holds the timer and rating buttons, so messages go to the top. */
-:global(body:has([data-dock])) .host {
+/* The bottom can hold buttons, such as the rest timer or Save, so messages go to the top. */
+:global(body:has([data-dock]:not(:empty))) .host {
   inset: calc(var(--safe-top) + 54px) 0 auto;
 }
 

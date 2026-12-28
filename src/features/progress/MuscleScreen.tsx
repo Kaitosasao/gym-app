@@ -6,11 +6,12 @@ import { addDays, formatDay, startOfWeek } from '@/domain/dates';
 import { GOAL_DEFAULTS } from '@/domain/defaults';
 import { exerciseOr } from '@/domain/exercises';
 import { weeklyTarget } from '@/domain/goals';
+import { shows } from '@/domain/parts';
 import { MUSCLE_NAMES } from '@/domain/muscles';
 import { MUSCLES, type Muscle } from '@/domain/types';
 import { formatNumber } from '@/domain/units';
 import { volumeByMuscle, weeklyVolumes, workoutsBetween } from '@/domain/volume';
-import { Button, Card, EmptyState, List, Row, Screen, Section, useToday } from '@/ui';
+import { Button, Card, EmptyState, LinkButton, List, Row, Screen, Section, useToday } from '@/ui';
 import { GoalSheet } from './GoalSheet';
 import { targetText } from './parts';
 
@@ -32,7 +33,8 @@ function Loaded({ muscle }: { muscle: Muscle }) {
   const exercises = useExercises();
   const goal = useGoals()[muscle];
   const plans = usePlans();
-  const { weekStartsOn, volumeMinRpe } = useSettings();
+  const settings = useSettings();
+  const { weekStartsOn, volumeMinRpe } = settings;
   const today = useToday();
   const [editing, setEditing] = useState(false);
   const thisWeek = startOfWeek(today, weekStartsOn);
@@ -67,7 +69,7 @@ function Loaded({ muscle }: { muscle: Muscle }) {
           {target === null ? 'Your clinician decides how much. The app only counts.' : `${targetText(target)} sets a week${goal.repMin && goal.repMax ? `, ${goal.repMin} to ${goal.repMax} reps` : ''}.`}
           {goal.bringUp && ' You marked it to bring up.'}
         </p>
-        <Button onClick={() => setEditing(true)}>Change goal</Button>
+        {shows(settings, 'muscleGoals') ? <Button onClick={() => setEditing(true)}>Change goal</Button> : <LinkButton to="/progress/goals">Goals</LinkButton>}
       </Card>
       <Section title="Sets per week">
         <Card>

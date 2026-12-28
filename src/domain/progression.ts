@@ -236,6 +236,9 @@ export function suggestNext(input: ProgressionInput): Suggestion {
     return make('repeat', `Last time (${when}) is filled in.`, { seconds: set?.seconds ?? null });
   }
 
+  if (exercise.metric === 'time' && last && rules.holdReason) {
+    return capped(make('repeat', `Last time (${when}) is filled in. ${rules.holdReason}`, { seconds: last.sets[0]?.seconds ?? null }));
+  }
   if (exercise.metric === 'time') return capped(suggestTime(last, target, make, when));
 
   const goalReps = target.repMax ?? target.repMin;
@@ -262,7 +265,7 @@ export function suggestNext(input: ProgressionInput): Suggestion {
     return capped(
       make(
         'repeat',
-        `Last time (${when}): ${did}. Your rehab plan covers this, so stay there until your clinician says you can go up.`,
+        `Last time (${when}): ${did}. ${rules.holdReason ?? 'Your rehab plan covers this, so stay there until your clinician says you can go up.'}`,
         { weightKg: last.weight, reps: lastReps[0] ?? null },
       ),
     );

@@ -1,20 +1,25 @@
-import { ChevronDown, ClipboardList, Dumbbell, HardDriveDownload, Play, Plus, Settings2 } from 'lucide-react';
+import { ChevronDown, ClipboardList, Dumbbell, HardDriveDownload, Play, Plus, Settings2, SkipForward } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { UpdateNotice } from '@/app/UpdateNotice';
 import { allDrafts, clearDraft } from '@/data/drafts';
+import { updateSettings } from '@/data/settings';
 import { useActiveWorkout, useExercises, useGoals, useMeasurements, useRoutines, useSettings, useWorkouts } from '@/data/stores';
 import { exercisesFor, musclesToWorkOn } from '@/domain/attention';
 import { dayKey, daysBetween, formatDay, relativeDayInText, startOfWeek, weekdayOf } from '@/domain/dates';
 import { describeTarget } from '@/domain/describe';
 import { exerciseOr } from '@/domain/exercises';
 import { MUSCLE_NAMES } from '@/domain/muscles';
-import { nextRoutine, plannedDaysPerWeek, weekStreak } from '@/domain/stats';
+import { shows } from '@/domain/parts';
+import { moveOn, rotationRoutines, upNext, wantedPerWeek } from '@/domain/rotation';
+import { nextRoutine, weekStreak } from '@/domain/stats';
 import type { Routine, Workout } from '@/domain/types';
 import { usePlans } from '@/data/stores';
 import { ReadinessCard } from '@/features/health/ReadinessCard';
+import { DayCheckRow, ProblemNotice } from '@/features/joints/DayCheck';
 import { RehabToday } from '@/features/rehab/RehabToday';
 import { start } from '@/features/workout/start';
 import {
+  attempt,
   Button,
   Card,
   confirm,
@@ -27,6 +32,7 @@ import {
   Screen,
   Section,
   SectionLink,
+  toast,
   useToday,
   WeekBarbell,
 } from '@/ui';
@@ -47,13 +53,21 @@ export function TodayScreen() {
   const [choosing, setChoosing] = useState(false);
 
   const week = startOfWeek(today, settings.weekStartsOn);
-  const doneDays = new Set(workouts.filter((w) => w.day >= week && w.day <= today).map((w) => w.day)).size;
-  const planned = plannedDaysPerWeek(routines);
+  const thisWeek = workouts.filter((w) => w.day >= week && w.day <= today);
+  const planned = wantedPerWeek(settings, routines) ?? 0;
+  // Two workouts on one day are two of the four, but one training day.
+  const doneDays = settings.workoutsPerWeek === null ? new Set(thisWeek.map((w) => w.day)).size : thisWeek.length;
   const streak = useMemo(
     () => weekStreak(workouts.map((w) => w.day), settings.weekStartsOn, today),
     [workouts, settings.weekStartsOn, today],
   );
-  const next = nextRoutine(routines, workouts, today, weekdayOf(today));
+  const inRotation = upNext(settings, routines);
+  const next = inRotation ? { routine: inRotation, plannedToday: false } : nextRoutine(routines, workouts, today, weekdayOf(today));
+  const skip = async () => {
+    const before = settings.rotationNext;
+    const ok = await attempt('Couldn’t skip it.', () => updateSettings((s) => ({ ...s, ...moveOn(s, routines) })));
+    if (ok) toast(`${inRotation?.name ?? 'It'} skipped.`, { action: { label: 'Undo', run: () => void attempt('Couldn’t bring it back.', () => updateSettings({ rotationNext: before })) } });
+  };
   const trainedToday = workouts.filter((w) => w.day === today);
 
   return (
@@ -70,7 +84,7 @@ export function TodayScreen() {
         <WeekBarbell done={doneDays} planned={planned} />
         <p>
           <b>{planned > 0 ? `${doneDays} of ${planned}` : doneDays}</b>{' '}
-          {planned > 0 ? 'training days this week' : doneDays === 1 ? 'training day this week' : 'training days this week'}
+          {settings.workoutsPerWeek !== null ? 'workouts this week' : planned === 0 && doneDays === 1 ? 'training day this week' : 'training days this week'}
           {streak > 1 && <span> · {streak} weeks in a row</span>}
         </p>
       </div>
@@ -78,6 +92,8 @@ export function TodayScreen() {
       <UpdateNotice />
       <Unsaved />
       <RehabToday />
+      <ProblemNotice />
+      <DayCheckRow ask />
 
       {active ? (
         <Card>
@@ -92,9 +108,10 @@ export function TodayScreen() {
       ) : next ? (
         <NextUp
           routine={next.routine}
-          when={next.plannedToday ? 'Planned for today' : trainedToday.length > 0 ? 'Up next' : 'Next in line'}
+          when={inRotation ? `Next in your rotation of ${rotationRoutines(settings, routines).length}` : next.plannedToday ? 'Planned for today' : trainedToday.length > 0 ? 'Up next' : 'Next in line'}
           workouts={workouts}
           onOther={() => setChoosing(true)}
+          onSkip={inRotation && settings.rotation.length > 1 ? () => void skip() : undefined}
         />
       ) : (
         <Card>
@@ -125,7 +142,7 @@ export function TodayScreen() {
       )}
 
       <ReadinessCard />
-      {workouts.length > 0 && <WorkOn workouts={workouts} />}
+      {workouts.length > 0 && shows(settings, 'ideas') && <WorkOn workouts={workouts} />}
       {loaded && <BackupReminder count={workouts.length} lastBackupAt={settings.lastBackupAt} />}
 
       <MenuSheet
@@ -184,11 +201,13 @@ function NextUp({
   when,
   workouts,
   onOther,
+  onSkip,
 }: {
   routine: Routine;
   when: string;
   workouts: readonly Workout[];
   onOther: () => void;
+  onSkip?: (() => void) | undefined;
 }) {
   const exercises = useExercises();
   const last = workouts.find((w) => w.routineId === routine.id);
@@ -224,6 +243,11 @@ function NextUp({
         <Button full onClick={onOther} icon={<ChevronDown size={18} aria-hidden />}>
           Something else
         </Button>
+        {onSkip && (
+          <Button full variant="quiet" onClick={onSkip} icon={<SkipForward size={18} aria-hidden />}>
+            Skip {routine.name}
+          </Button>
+        )}
       </div>
     </Card>
   );

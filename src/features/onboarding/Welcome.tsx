@@ -11,7 +11,7 @@ import { GOAL_DEFAULTS } from '@/domain/defaults';
 import { makeGoal } from '@/domain/goals';
 import { MUSCLE_REGION, REGION_NAMES, REGIONS } from '@/domain/muscles';
 import { withUnits } from '@/domain/settings';
-import { MUSCLES, type GoalType, type Region } from '@/domain/types';
+import { APP_PARTS, MUSCLES, type GoalType, type Region } from '@/domain/types';
 import { DISCLAIMER } from '@/features/rehab/Disclaimer';
 import { PROGRAMS } from '@/library/programs';
 import { attempt, Button, Card, Checkbox, IconButton, OptionCards, Screen, Segmented, Select, Switch, WeekBarbell } from '@/ui';
@@ -39,6 +39,7 @@ export function Welcome() {
   const [goals, setGoalTypes] = useState(START_GOALS);
   const [rehab, setRehab] = useState(settings.rehabEnabled);
   const [program, setProgram] = useState<string | null>(null);
+  const [simple, setSimple] = useState(settings.hidden.length > 0);
   const [busy, setBusy] = useState(false);
   const at = STEPS.indexOf(step);
 
@@ -53,9 +54,13 @@ export function Welcome() {
       const today = dayKey();
       await setGoals(MUSCLES.map((m) => makeGoal(m, goals[MUSCLE_REGION[m]], today)));
       const chosen = PROGRAMS.find((p) => p.id === program);
-      if (chosen && !routines.some((r) => r.programId === chosen.id)) await addProgram(chosen);
+      if (chosen && !routines.some((r) => r.programId === chosen.id)) {
+        const added = await addProgram(chosen);
+        const rotation = chosen.rotation ? added.map((r) => r.id) : [];
+        await updateSettings({ workoutsPerWeek: chosen.daysPerWeek, rotation, rotationNext: rotation[0] ?? null });
+      }
       navigate(rehab ? '/rehab' : '/', { replace: true });
-      await updateSettings({ rehabEnabled: rehab, onboardedAt: Date.now() });
+      await updateSettings({ rehabEnabled: rehab, hidden: simple ? [...APP_PARTS] : [], onboardedAt: Date.now() });
     });
     setBusy(false);
   };
@@ -159,6 +164,9 @@ export function Welcome() {
             />
             <p className={styles.hint}>Rating a set is always optional.</p>
           </div>
+          <Card>
+            <Switch label="Keep it simple" detail="Hides extras like Fitbit data, reports, the tape measure and rating sets. You can switch each one on later in Settings." checked={simple} onChange={setSimple} />
+          </Card>
         </>
       )}
 

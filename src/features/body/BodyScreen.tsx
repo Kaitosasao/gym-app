@@ -1,9 +1,10 @@
-import { Camera, HeartPulse, Ruler, ShieldPlus } from 'lucide-react';
+import { Bandage, Camera, Footprints, HeartPulse, Ruler, ShieldPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Sparkline } from '@/charts';
-import { useMeasurements, usePhotos, usePlans, useSettings } from '@/data/stores';
+import { useInjuries, useMeasurements, usePhotos, usePlans, useSettings } from '@/data/stores';
 import { addDays, formatDay, relativeDay } from '@/domain/dates';
 import { allSeries, readingsOf, seriesName } from '@/domain/measurements';
+import { shows } from '@/domain/parts';
 import { rollingAverage } from '@/domain/trend';
 import { formatMeasurement } from '@/domain/units';
 import { Button, Card, Link, LinkButton, List, Row, Screen, Section, SectionLink, useToday } from '@/ui';
@@ -16,7 +17,10 @@ export function BodyScreen() {
   const measurements = useMeasurements();
   const photos = usePhotos();
   const plans = usePlans();
-  const { units, rehabEnabled } = useSettings();
+  const settings = useSettings();
+  const { units, rehabEnabled } = settings;
+  const injuries = useInjuries();
+  const tape = shows(settings, 'tape');
   const today = useToday();
   const [adding, setAdding] = useState(false);
   if (!measurements || !photos) return <Screen title="Body"><span /></Screen>;
@@ -28,18 +32,20 @@ export function BodyScreen() {
 
   return (
     <Screen title="Body">
-      {rehabEnabled && (
-        <List>
+      <List>
+        <Row to="/injuries" icon={<Bandage size={20} />} title="Injuries" detail={injuries && injuries.length > 0 ? injuries.map((i) => i.name).join(', ') : 'What you’re recovering from and what to mind'} />
+        <Row to="/impact" icon={<Footprints size={20} />} title="Jumps and agility" detail="Build up slowly, with your physio’s numbers" />
+        {rehabEnabled && (
           <Row
             to="/rehab"
             icon={<ShieldPlus size={20} />}
             title="Rehab"
             detail={active ? active.injury : 'Your plan, limits, check-ins and milestones'}
           />
-        </List>
-      )}
+        )}
+      </List>
       <WeightCard />
-      <Section title="Photos" action={photos.length > 0 && <SectionLink to="/body/photos">All photos</SectionLink>}>
+      {tape && <Section title="Photos" action={photos.length > 0 && <SectionLink to="/body/photos">All photos</SectionLink>}>
         {photos.length === 0 ? (
           <Card>
             <p>Take one from the front, side and back every few weeks, in the same light and spot. They stay on this phone and never go to your photo library or anyone else.</p>
@@ -55,8 +61,8 @@ export function BodyScreen() {
             ))}
           </div>
         )}
-      </Section>
-      <Section title="Tape measure">
+      </Section>}
+      {tape && <Section title="Tape measure">
         {logged.length === 0 ? (
           <Card>
             <p>Measure arms, chest, waist and legs once every few weeks. The app uses it, with your goals, to work out which muscles need more.</p>
@@ -88,10 +94,10 @@ export function BodyScreen() {
           </List>
         )}
         <Button full icon={<Ruler size={18} aria-hidden />} onClick={() => setAdding(true)}>Measure now</Button>
-      </Section>
-      <List>
+      </Section>}
+      {shows(settings, 'health') && <List>
         <Row to="/health" icon={<HeartPulse size={20} />} title="Health" detail="Sleep, HRV and resting heart rate" />
-      </List>
+      </List>}
       {adding && <MeasureSheet onClose={() => setAdding(false)} />}
     </Screen>
   );

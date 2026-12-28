@@ -1,18 +1,20 @@
 import { ChevronLeft, ChevronRight, FileText, HeartPulse, Target } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BarChart, BodyMap, Sparkline, type MuscleFill } from '@/charts';
-import { useExercises, useGoals, useMeasurements, usePlans, useSettings, useWorkouts } from '@/data/stores';
+import { useExercises, useGoals, useMeasurements, usePlans, useRoutines, useSettings, useWorkouts } from '@/data/stores';
 import { exercisesFor, listMuscles, musclesToWorkOn } from '@/domain/attention';
 import { addDays, formatDay, startOfWeek } from '@/domain/dates';
 import { weeklyTarget } from '@/domain/goals';
 import { MUSCLE_NAMES, musclesIn, REGION_NAMES, REGIONS } from '@/domain/muscles';
+import { shows } from '@/domain/parts';
+import { lastRotationWeek, rotationRoutines } from '@/domain/rotation';
 import { sessionsFor } from '@/domain/sessions';
 import { weekStreak, workoutsPerWeek } from '@/domain/stats';
 import { oneRepMaxSeries } from '@/domain/strength';
 import { MUSCLES, type Exercise, type Workout } from '@/domain/types';
 import { formatNumber, kgToDisplay, weightUnit } from '@/domain/units';
 import { volumeByMuscle, volumeStatus, workoutsBetween } from '@/domain/volume';
-import { Button, Card, EmptyState, IconButton, Link, LinkButton, List, Row, Screen, Section, SectionLink, useToday } from '@/ui';
+import { Button, Card, EmptyState, IconButton, Link, LinkButton, List, Row, Screen, Section, SectionLink, Segmented, useToday } from '@/ui';
 import { MuscleLine } from './parts';
 import styles from './Progress.module.css';
 
@@ -26,12 +28,20 @@ export function ProgressScreen() {
   const today = useToday();
   const [weeksBack, setWeeksBack] = useState(0);
   const [all, setAll] = useState(false);
+  const [view, setView] = useState<'week' | 'round'>('week');
+  const routines = useRoutines();
+  const round = useMemo(
+    () => lastRotationWeek(rotationRoutines(settings, routines), workouts ?? [], exercises, settings.volumeMinRpe),
+    [settings, routines, workouts, exercises],
+  );
+  const averaged = view === 'round' && round !== null;
 
   const week = addDays(startOfWeek(today, settings.weekStartsOn), -7 * weeksBack);
-  const volume = useMemo(
+  const weekVolume = useMemo(
     () => volumeByMuscle(workoutsBetween(workouts ?? [], week, addDays(week, 6)), exercises, settings.volumeMinRpe),
     [workouts, week, exercises, settings.volumeMinRpe],
   );
+  const volume = averaged ? round.volume : weekVolume;
   const attention = useMemo(
     () => musclesToWorkOn({ goals, workouts: workouts ?? [], exercises, measurements: measurements ?? [], minRpe: settings.volumeMinRpe, today }),
     [goals, workouts, exercises, measurements, settings.volumeMinRpe, today],
@@ -69,7 +79,20 @@ export function ProgressScreen() {
     <Screen title="Progress">
       <Section title="Sets per muscle" action={<SectionLink to="/progress/goals">Goals</SectionLink>}>
         <Card>
-          <div className={styles.line} style={{ alignItems: 'center' }}>
+          {settings.rotation.length > 0 && (
+            <Segmented
+              label="Which sets to show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'week', label: 'Per week' },
+                { value: 'round', label: 'Last rotation' },
+              ]}
+            />
+          )}
+          {view === 'round' && !round && <p>You haven’t done every routine of your rotation yet. Until then this shows the week.</p>}
+          {averaged && <p>Average per week over your last full rotation, {formatDay(round.from, 'short')} to {formatDay(round.to, 'short')}.</p>}
+          {!averaged && <div className={styles.line} style={{ alignItems: 'center' }}>
             <IconButton label="Week before" onClick={() => setWeeksBack(weeksBack + 1)}>
               <ChevronLeft size={20} aria-hidden />
             </IconButton>
@@ -79,7 +102,7 @@ export function ProgressScreen() {
             <IconButton label="Week after" disabled={weeksBack === 0} onClick={() => setWeeksBack(weeksBack - 1)}>
               <ChevronRight size={20} aria-hidden />
             </IconButton>
-          </div>
+          </div>}
           <BodyMap fills={fills} label={`${say('in', 'On target')}${say('under', 'Under target')}${say('over', 'Over target')}` || 'No sets this week.'} />
           {REGIONS.map((region) => {
             const shown = musclesIn(region).filter(visible);
@@ -88,7 +111,7 @@ export function ProgressScreen() {
                 <div key={region}>
                   <h3 className={styles.region}>{REGION_NAMES[region]}</h3>
                   {shown.map((m) => (
-                    <MuscleLine key={m} muscle={m} sets={volume[m].total} target={targets[m] ?? null} ongoing={weeksBack === 0} />
+                    <MuscleLine key={m} muscle={m} sets={volume[m].total} target={targets[m] ?? null} ongoing={!averaged && weeksBack === 0} />
                   ))}
                 </div>
               )
@@ -100,7 +123,7 @@ export function ProgressScreen() {
         </Card>
       </Section>
 
-      <Section title="Work on next" hint="Looks at your goals, the last 7 days, the tape measure and what you marked to bring up.">
+      {shows(settings, 'ideas') && <Section title="Work on next" hint="Looks at your goals, the last 7 days, the tape measure and what you marked to bring up.">
         <Card>
           {attention.length === 0 && <p>Everything you set a goal for is on target.</p>}
           {attention.slice(0, 3).map((a) => {
@@ -116,7 +139,7 @@ export function ProgressScreen() {
             );
           })}
         </Card>
-      </Section>
+      </Section>}
 
       <Strength workouts={workouts} exercises={exercises} units={settings.units} />
 
@@ -133,10 +156,12 @@ export function ProgressScreen() {
         </Card>
       </Section>
 
-      <List>
-        <Row to="/progress/report" icon={<FileText size={20} />} title="Monthly report" detail="What improved, what didn’t, and what to try" />
-        <Row to="/progress/recovery" icon={<HeartPulse size={20} />} title="Training and recovery" detail="Sets next to your sleep, HRV and resting heart rate" />
-      </List>
+      {shows(settings, 'reports') && (
+        <List>
+          <Row to="/progress/report" icon={<FileText size={20} />} title="Monthly report" detail="What improved, what didn’t, and what to try" />
+          {shows(settings, 'health') && <Row to="/progress/recovery" icon={<HeartPulse size={20} />} title="Training and recovery" detail="Sets next to your sleep, HRV and resting heart rate" />}
+        </List>
+      )}
     </Screen>
   );
 }

@@ -1,4 +1,6 @@
-import { dayKey } from '@/domain/dates';
+import { addDays, dayKey } from '@/domain/dates';
+import { openProblem } from '@/domain/impact';
+import { isUpNext, moveOn } from '@/domain/rotation';
 import { newId } from '@/domain/ids';
 import type {
   Id,
@@ -18,6 +20,7 @@ import {
   type TrainingContext,
 } from '@/domain/workoutOps';
 import { db, withDatabase } from './db';
+import { updateSettings } from './settings';
 import { getLiving, put, putAll, remove, removeAll } from './write';
 import { snapshot } from './live';
 import {
@@ -38,6 +41,16 @@ import {
 /** What the training rules need to know, with the history of these exercises. */
 export async function loadContext(exerciseIds: readonly Id[]): Promise<TrainingContext> {
   const ids = [...new Set(exerciseIds)];
+  const today = dayKey();
+  const problem = await withDatabase(async () =>
+    openProblem(
+      [
+        ...(await db.dayChecks.where('day').above(addDays(today, -8)).toArray()),
+        ...(await db.checkIns.where('day').above(addDays(today, -8)).toArray()),
+      ],
+      today,
+    ),
+  );
   const history =
     ids.length === 0
       ? []
@@ -48,7 +61,8 @@ export async function loadContext(exerciseIds: readonly Id[]): Promise<TrainingC
     plans: snapshot(plansStore),
     settings: snapshot(settingsStore),
     history: history.filter((w) => w.status === 'done'),
-    today: dayKey(),
+    today,
+    problem: problem?.text ?? null,
   };
 }
 
@@ -178,7 +192,14 @@ export async function finishWorkout(id: Id, endedAt: Timestamp = Date.now()): Pr
     }),
   );
   if (activeWorkoutStore.get()?.id === id) activeWorkoutStore.set(null);
+  if (finished) await advanceRotation(finished);
   return finished;
+}
+
+/** The routine that was up next is done, so the one after it is next. */
+export async function advanceRotation(workout: Pick<Workout, 'routineId'>): Promise<void> {
+  const routines = snapshot(routinesStore);
+  await updateSettings((s) => (isUpNext(s, routines, workout.routineId) ? { ...s, ...moveOn(s, routines) } : s));
 }
 
 /** Save an edited past workout, or add one that was never logged. */

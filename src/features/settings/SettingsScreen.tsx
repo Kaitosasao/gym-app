@@ -6,9 +6,11 @@ import { usePlans, useSettings } from '@/data/stores';
 import { relativeDayInText, dayKey } from '@/domain/dates';
 import { effortChoices, effortName } from '@/domain/effort';
 import { BARS, EXTRA_PLATES, PLATES, withUnits } from '@/domain/settings';
-import type { Settings } from '@/domain/types';
+import { hiddenWith, isSimple, PART_TEXT, shows } from '@/domain/parts';
+import { APP_PARTS, type Settings } from '@/domain/types';
 import { formatWeight, sameWeight } from '@/domain/units';
-import { attempt, Card, Chips, List, Row, Screen, Section, Segmented, Select, Switch, TextField, toast } from '@/ui';
+import { PerWeekSelect } from '@/features/routines/PerWeek';
+import { attempt, Button, Card, Chips, List, Row, Screen, Section, Segmented, Select, Switch, TextField, toast } from '@/ui';
 
 const set = (change: Partial<Omit<Settings, 'id'>>) => void attempt('Couldn’t save that.', () => updateSettings(change));
 
@@ -42,13 +44,28 @@ export function SettingsScreen() {
       <List>
         <Row to="/settings/backup" icon={<DatabaseBackup size={20} />} title="Backup" detail={s.lastBackupAt ? `Last one ${relativeDayInText(dayKey(s.lastBackupAt))}` : 'Not backed up yet'} />
         <Row to="/settings/import" icon={<FileDown size={20} />} title="Import from Strong or Hevy" />
-        <Row to="/health" icon={<HeartPulse size={20} />} title="Fitbit data" detail={s.lastHealthSyncAt ? `Last update ${relativeDayInText(dayKey(s.lastHealthSyncAt))}` : 'Not connected'} />
+        {shows(s, 'health') && <Row to="/health" icon={<HeartPulse size={20} />} title="Fitbit data" detail={s.lastHealthSyncAt ? `Last update ${relativeDayInText(dayKey(s.lastHealthSyncAt))}` : 'Not connected'} />}
         <Row to="/progress/goals" icon={<Target size={20} />} title="Goals per muscle" />
       </List>
 
       <Section title="You">
         <Card>
           <NameField />
+        </Card>
+      </Section>
+
+      <Section title="Your week">
+        <Card>
+          <PerWeekSelect />
+        </Card>
+      </Section>
+
+      <Section title="Keep it simple" hint="Switching something off only hides it. What you logged stays, and comes back when you switch it on.">
+        <Card>
+          <Button full onClick={() => set({ hidden: isSimple(s) ? [] : [...APP_PARTS] })}>{isSimple(s) ? 'Show everything' : 'Hide all of these'}</Button>
+          {APP_PARTS.map((p) => (
+            <Switch key={p} label={PART_TEXT[p].name} detail={PART_TEXT[p].detail} checked={shows(s, p)} onChange={(on) => set({ hidden: hiddenWith(s, p, on) })} />
+          ))}
         </Card>
       </Section>
 
@@ -106,7 +123,7 @@ export function SettingsScreen() {
         </Card>
       </Section>
 
-      <Section title="Counting sets">
+      {shows(s, 'easySets') && <Section title="Counting sets">
         <Card>
           <Select
             label="Easiest set that still counts"
@@ -116,7 +133,7 @@ export function SettingsScreen() {
             hint="For your weekly sets per muscle. Sets you didn’t rate always count."
           />
         </Card>
-      </Section>
+      </Section>}
 
       <Section title="Rehab">
         <Card>

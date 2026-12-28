@@ -1,10 +1,11 @@
-import { ArrowUpDown, ArrowDown, ArrowUp, ClipboardList, Dumbbell, FileInput, Plus } from 'lucide-react';
+import { ArrowUpDown, Repeat, ArrowDown, ArrowUp, ClipboardList, Dumbbell, FileInput, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { saveCustomExercise } from '@/data/exercises';
 import { blankRoutine, reorderRoutines, saveRoutine } from '@/data/routines';
-import { useExercises, useRoutines, useWorkouts } from '@/data/stores';
+import { useExercises, useRoutines, useSettings, useWorkouts } from '@/data/stores';
 import { relativeDayInText, weekdayName } from '@/domain/dates';
 import { exerciseOr } from '@/domain/exercises';
+import { rotationRoutines, upNext } from '@/domain/rotation';
 import type { Routine } from '@/domain/types';
 import { attempt, Button, EmptyState, IconButton, IconLink, LinkButton, List, navigate, PickFileButton, Row, Screen, Section, toast } from '@/ui';
 import { readRoutineFile } from './share';
@@ -14,6 +15,8 @@ export function RoutinesScreen() {
   const exercises = useExercises();
   const workouts = useWorkouts();
   const [sorting, setSorting] = useState(false);
+  const settings = useSettings();
+  const next = upNext(settings, routines);
 
   const move = (index: number, by: 1 | -1) => {
     const ids = routines.map((r) => r.id);
@@ -71,6 +74,16 @@ export function RoutinesScreen() {
         </>
       }
     >
+      {routines.length > 0 && !sorting && (
+        <List>
+          <Row
+            to="/routines/rotation"
+            icon={<Repeat size={20} />}
+            title="Rotation"
+            detail={next ? `${rotationRoutines(settings, routines).length} routines in a row. Next: ${next.name}` : 'Do your routines one after the other, whatever the day'}
+          />
+        </List>
+      )}
       {routines.length === 0 ? (
         <EmptyState
           title="No routines yet"

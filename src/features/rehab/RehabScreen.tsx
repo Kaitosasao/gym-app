@@ -1,6 +1,6 @@
 import { ClipboardCheck, FileText, History, MoreHorizontal, Pencil, Play, Plus, Ruler } from 'lucide-react';
 import { LineChart } from '@/charts';
-import { changePlan, deletePlan } from '@/data/rehab';
+import { changePlan, confirmUnsure, deletePlan } from '@/data/rehab';
 import { useCheckIns, useExercises, useFlags, usePlans, useSettings, useWorkouts } from '@/data/stores';
 import { addDays, daysBetween, dayKey, formatDay, startOfWeek } from '@/domain/dates';
 import { exerciseOr } from '@/domain/exercises';
@@ -67,6 +67,30 @@ function OtherPlan({ plan }: { plan: RehabPlan }) {
   );
 }
 
+/** Two devices changed the same limit without knowing of each other. The stricter one counts until the user looks. */
+function UnsureNotice({ plan }: { plan: RehabPlan }) {
+  if (!plan.unsure) return null;
+  const right = () =>
+    void attempt('Couldn’t save that.', async () => {
+      await confirmUnsure(plan.id);
+      toast('Thanks. These limits count on all your devices.');
+    });
+  return (
+    <Notice
+      tone="caution"
+      title="Check these limits"
+      action={
+        <>
+          <Button size="s" variant="primary" onClick={right}>They’re right</Button>
+          {plan.currentPhaseId && <LinkButton size="s" to={`/rehab/phases/${plan.currentPhaseId}`}>Change them</LinkButton>}
+        </>
+      }
+    >
+      This plan was changed on two devices at the same time. The app keeps to the stricter version until you’ve looked.
+    </Notice>
+  );
+}
+
 function ActivePlan({ plan }: { plan: RehabPlan }) {
   const exercises = useExercises();
   const checkIns = useCheckIns();
@@ -110,6 +134,7 @@ function ActivePlan({ plan }: { plan: RehabPlan }) {
 
   return (
     <>
+      <UnsureNotice plan={plan} />
       <Section
         title={plan.injury}
         action={

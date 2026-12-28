@@ -4,7 +4,8 @@ import { goalForExercise } from './goals';
 import { newId } from './ids';
 import { plannedSets, suggestNext } from './progression';
 import { barWeight } from './exercises';
-import { limitWarnings, loadCeiling, rulesForExercise, withinRules, type ExerciseRules } from './rehab';
+import { limitWarnings, loadCeiling, holdForProblem,
+  rulesForExercise, withinRules, type ExerciseRules } from './rehab';
 import { countsForProgress, isDone, mainWeight, sessionsFor, sessionsForSide } from './sessions';
 import type {
   DayKey,
@@ -42,6 +43,8 @@ export interface TrainingContext {
   /** Finished workouts that contain the exercises in question, any order. */
   history: readonly Workout[];
   today: DayKey;
+  /** Reported the day after training. Exercises for the legs then don't go up. */
+  problem?: string | null;
 }
 
 export function newSet(
@@ -140,7 +143,7 @@ export function buildEntry(
   item: RoutineItem | null,
   ctx: TrainingContext,
 ): WorkoutEntry {
-  const rules = rulesForExercise(exercise, ctx.plans);
+  const rules = holdForProblem(rulesForExercise(exercise, ctx.plans), exercise, ctx.problem ?? null);
   const target = targetFor(exercise, item, ctx, rules);
   const history = sessionsFor(exercise.id, ctx.history);
   const goal = goalForExercise(exercise, ctx.goals);

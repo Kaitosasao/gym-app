@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { useHealthDays, useSettings } from '@/data/stores';
 import { addDays, relativeDayInText } from '@/domain/dates';
 import { HEALTH_METRICS, READINESS_TEXT, readinessOn } from '@/domain/readiness';
+import { shows } from '@/domain/parts';
 import { Button, Card, Section, SectionLink, Stat, StatRow, useToday } from '@/ui';
 import { useSync } from './useSync';
 
@@ -11,9 +12,10 @@ const SHORT = { hrvMs: 'HRV', restingHr: 'Resting HR', sleepMin: 'Sleep' } as co
 export function ReadinessCard() {
   const days = useHealthDays();
   const today = useToday();
-  const { googleClientId } = useSettings();
+  const settings = useSettings();
+  const { googleClientId } = settings;
   const sync = useSync();
-  if (!days || (days.length === 0 && !googleClientId)) return null;
+  if (!shows(settings, 'health') || !days || (days.length === 0 && !googleClientId)) return null;
   // In the morning there's often nothing for today yet.
   const day = days.some((d) => d.day === today) ? today : addDays(today, -1);
   const readiness = readinessOn(days, day);
