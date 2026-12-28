@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { handle, type Tools } from '../../supabase/functions/fitbit/handler';
+import { handle, supabaseTools, type Tools } from '../../supabase/functions/fitbit/index';
 
 const APP = 'https://app.example';
 let keys: Map<string, string>;
@@ -59,5 +59,36 @@ describe('the function that keeps the long-term Google key', () => {
     google.mockRejectedValueOnce(new Error('offline'));
     expect(await (await ask({ action: 'disconnect' })).json()).toEqual({ revoked: false });
     expect(keys.size).toBe(0);
+  });
+});
+
+describe('its connection to Supabase', () => {
+  const env = (extra: Record<string, string>) => (name: string) =>
+    ({ SUPABASE_URL: 'https://p.example', FITBIT_CLIENT_ID: 'id', FITBIT_CLIENT_SECRET: 'hush', APP_ORIGIN: `${APP}/`, ...extra })[name];
+  const sent = (call: number) => new Headers(google.mock.calls[call]![1]!.headers);
+
+  it('works with new keys and with old ones', async () => {
+    google.mockImplementation(async () => json([{ refresh_token: 'LONG' }]));
+    const now = supabaseTools(env({ SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' }), google);
+    expect(await now.readKey('ana')).toBe('LONG');
+    expect(sent(0).get('apikey')).toBe('sb_secret_x');
+    expect(sent(0).get('Authorization')).toBeNull();
+    await supabaseTools(env({ SUPABASE_SERVICE_ROLE_KEY: 'eyJold' }), google).readKey('ana');
+    expect(sent(1).get('Authorization')).toBe('Bearer eyJold');
+    expect(now.origins).toEqual([APP]);
+  });
+  it('asks Supabase who it is, with their key and not its own', async () => {
+    const t = supabaseTools(env({ SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' }), google);
+    google.mockResolvedValueOnce(json({ id: 'ana' }));
+    expect(await t.whoIs('Bearer hers')).toBe('ana');
+    expect(sent(0).get('Authorization')).toBe('Bearer hers');
+    google.mockResolvedValueOnce(json({}, 401));
+    expect(await t.whoIs('Bearer old')).toBeNull();
+    expect(await t.whoIs('')).toBeNull();
+    expect(google).toHaveBeenCalledTimes(2);
+  });
+  it('doesn’t take a failed save for a good one', async () => {
+    google.mockResolvedValueOnce(json({}, 500));
+    await expect(supabaseTools(env({ SUPABASE_SECRET_KEYS: '{"default":"k"}' }), google).saveKey('ana', 'LONG')).rejects.toThrow('500');
   });
 });

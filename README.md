@@ -1,6 +1,6 @@
 # Gym app
 
-A gym log for your own iPhone. No server, no account, no App Store, no cost. Everything you log stays on your phone.
+A gym log for your own iPhone. No App Store, no ads, no cost. Everything you log is saved on your phone and works without internet. If you want, it also syncs with your laptop through your own free server.
 
 ## Put it on your iPhone
 
@@ -8,7 +8,7 @@ A gym log for your own iPhone. No server, no account, no App Store, no cost. Eve
 2. Tap **Share → Add to Home Screen → Add**. Do this before you log anything: Safari and the Home Screen app keep separate data.
 3. Open it from your Home Screen.
 
-It works without internet after the first time you open it. The page itself is public, but it's an empty app: your workouts, photos and health data are never uploaded.
+It works without internet after the first time you open it. The page itself is public, but it's an empty app. Nothing you log is uploaded unless you set up syncing and sign in.
 
 ### Coming from the old address
 
@@ -22,13 +22,17 @@ In Cloudflare: **Workers & Pages → Create application**, connect this reposito
 
 **Settings → Import from another app.** Export a CSV from Strong or Hevy, save it to Files, and choose it there. Nothing is saved until you've seen what's in it.
 
+## Sync your phone and laptop
+
+Optional. `SETUP.md` has every step. Workouts, routines, exercises, goals and settings sync; photos, body, health and rehab only after you switch each one on. Until it's set up, the app doesn't show it.
+
 ## Fitbit data
 
-**Body → Health → Connect Fitbit data** shows every step, with copy buttons. It takes about 15 minutes, once, and is easiest on a computer. Google asks you to sign in again now and then, because without a server the app only gets access for an hour at a time.
+**Body → Health → Connect Fitbit data** shows every step, with copy buttons. It takes about 15 minutes, once, and is easiest on a computer. That way Google asks you to sign in again now and then, because the app only gets access for an hour at a time. With the server from `SETUP.md` you connect once, and the app gets new data by itself when you open it.
 
 ## Make backups
 
-There's no copy anywhere else. If you delete the app or lose the phone, the data is gone. **Settings → Backup** saves one file with everything, photos too; keep it in iCloud Drive. After a restore it shows how many workouts, sets and photos there are, so you can check that nothing is missing. The app reminds you.
+Without syncing there's no copy anywhere else: if you delete the app or lose the phone, the data is gone. With syncing you still need backups, because a mistake syncs too. **Settings → Backup** saves one file with everything, photos too; keep it in iCloud Drive. After a restore it shows how many workouts, sets and photos there are, so you can check that nothing is missing. The app reminds you.
 
 ## What it can't do
 
@@ -46,6 +50,7 @@ npm install
 npm run dev      # then, in the console: await dev.seed({ months: 6, rehab: true })
 npm run check    # types, lint, tests
 npm run build    # writes dist, which Cloudflare publishes
+tests/server/run.sh   # tries the server's rules on a real Postgres
 ```
 
 `ARCHITECTURE.md` explains how the code is laid out, `DECISIONS.md` why things are the way they are.

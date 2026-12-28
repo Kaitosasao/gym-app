@@ -1,6 +1,6 @@
 # How this app is put together
 
-A gym log that runs as a web app from the iPhone Home Screen. There is no server and no account: everything the user logs lives in the phone's own database. The only outside service it ever talks to is Google Health, and only if the user connects it.
+A gym log that runs as a web app from the iPhone Home Screen. Everything the user logs lives in the phone's own database, and every screen reads only that. The only outside services are Google Health and an optional sync server (Supabase), and only if the user connects them.
 
 The product spec is `GYM_APP_SPEC.md` (written for a native app; Apple Watch, HealthKit, App Store and payments don't apply here). Choices the spec leaves open are in `DECISIONS.md`.
 
@@ -25,7 +25,8 @@ While developing, `window.dev` in the browser console has helpers: `await dev.se
 | `src/charts` | Line and bar charts. Import from `@/charts`. | domain, ui |
 | `src/features/*` | The screens. One folder per part of the app, each with a `routes.tsx`. | all of the above |
 | `src/app` | Frame, tabs, router, start-up, updates, sound. | all |
-| `tools` | Build plugin and made-up data. Never shipped. | |
+| `supabase` | The sync server: tables and rules (`migrations`), and the function that keeps the Fitbit key. | nothing |
+| `tools` | Build plugin, made-up data, a stand-in sync server. Never shipped. | |
 
 ## Rules that keep it working
 
@@ -38,6 +39,13 @@ While developing, `window.dev` in the browser console has helpers: `await dev.se
 - Deleting: show a toast with Undo if the data function returns one, otherwise `confirm()` first.
 - Never add a unique secondary index, and never edit a shipped `version()` in `data/db.ts`: add a new one.
 - Every change to a rehab plan goes through `data/rehab.ts` with a line for the history.
+
+**Sync** (`src/data/sync`)
+- `engine.ts` decides, `remote.ts` is what it needs from a server, `supabase.ts` is the real one, `auto.ts` says when, `account.ts` signs in.
+- Every write goes through `data/write.ts`, which stamps the time and leaves a mark for a deleted record. A write around it doesn't sync.
+- A new kind of record: add it in `kinds.ts` with its group. Devices notice a kind they didn't know and download everything once more.
+- Never edit a migration that's installed: add a new file. `tests/server/run.sh` runs them all twice and tries the rules as two users.
+- Signing in and Fitbit both come back with `?code=`. `main.tsx` takes the answer out of the address before the router; Fitbit's has a `state` that starts with `knurl-fitbit.`.
 
 **Screens**
 - Every screen is `<Screen title back>`. Main tabs leave out `back`.
@@ -61,7 +69,7 @@ While developing, `window.dev` in the browser console has helpers: `await dev.se
 - Text fields are at least 16 px. Numbers use `NumberField`, never `type="number"`: some keypads type a comma.
 - Never `<a download>` in the installed app, it traps the user in a preview. Use `navigator.share({ files })`, built before the tap that shares it.
 - Timers and countdowns are worked out from timestamps, because the phone freezes the app in the background.
-- No vibration, no notifications while the phone is locked: a web app without a server can't do those.
+- No vibration, no notifications while the phone is locked.
 - IndexedDB can lose its connection after a long sleep. `withDatabase` and `live.ts` handle that; don't call `db` outside them.
 
 ## Adding things

@@ -1,6 +1,7 @@
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
 import { updateSettings } from '@/data/settings';
+import { syncAvailable, wasSignedIn } from '@/data/sync/account';
 import { useSettings } from '@/data/stores';
 import { attempt, Button, Card, navigate, Notice, Screen, Section, TextArea, TextField, toast } from '@/ui';
 import styles from './Health.module.css';
@@ -44,6 +45,13 @@ export function ConnectScreen() {
 
   return (
     <Screen title="Connect Fitbit data" back="/health">
+      {syncAvailable && (
+        <Notice title={wasSignedIn() ? 'There’s a shorter way' : 'Sign in first, for a connection that lasts'}>
+          {wasSignedIn()
+            ? 'You’re signed in for syncing. If its server is set up for Fitbit, one tap on Connect under Health is enough. The steps below are the way without that server, and then you sign in again now and then.'
+            : 'With syncing on, one tap on Connect is enough and the app gets new data by itself. Sign in under Settings, Sync. The steps below are the way without it.'}
+        </Notice>
+      )}
       <Notice title="Why these steps?">
         Google only gives your data to a registered app. Because nobody else runs this app for you, you register your own copy. It’s free, needs no payment card and only you can use it. Google changes its pages now and then, so a button may have a slightly different name.
       </Notice>
@@ -70,8 +78,8 @@ export function ConnectScreen() {
         <Card>
           <ol className={styles.steps}>
             <li>Open <b>Google Auth Platform</b> and press <b>Get started</b>. Fill in a name and your email, and choose <b>External</b>.</li>
-            <li>Leave it on <b>Testing</b>. Don’t publish it.</li>
-            <li>Under <b>Audience</b>, at <b>Test users</b>, add your own Google address.</li>
+            <li>Under <b>Audience</b>, press <b>Publish app</b>, so it says <b>In production</b>. On “Testing”, Google ends the connection after 7 days.</li>
+            <li>You don’t have to ask Google to check the app. It will show a warning when you connect, because it’s only yours.</li>
           </ol>
         </Card>
       </Section>

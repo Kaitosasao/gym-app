@@ -8,6 +8,11 @@
   overflow: hidden;
 }
 
+.upgrade h1 {
+  font-size: var(--text-large);
+  line-height: 1.1;
+}
+
 .upgrade {
   display: grid;
   gap: 16px;
