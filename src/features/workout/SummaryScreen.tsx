@@ -10,7 +10,8 @@ import { describeSet } from '@/domain/describe';
 import { exerciseOr } from '@/domain/exercises';
 import { MUSCLE_NAMES } from '@/domain/muscles';
 import { RECORD_NAMES, recordsInSession } from '@/domain/records';
-import { NO_RULES, rulesForExercise } from '@/domain/rehab';
+import { plansAbout } from './log';
+import { rulesForExercise } from '@/domain/rehab';
 import { countDoneSets, sessionsFor, workoutMinutes, workoutVolumeLoad } from '@/domain/sessions';
 import { MUSCLES, type Id, type Workout } from '@/domain/types';
 import { formatLoad, formatMinutes } from '@/domain/units';
@@ -86,7 +87,7 @@ function Summary({ workout, workouts }: { workout: Workout; workouts: Workout[] 
     muscles.map((m): [string, MuscleFill] => [m.muscle, m.direct > 0 ? 'direct' : 'helper']),
   );
   const load = workoutVolumeLoad(workout, exercises);
-  const rehab = workout.entries.some((e) => rulesForExercise(exerciseOr(exercises, e.exerciseId), plans) !== NO_RULES);
+  const rehab = workout.entries.some((e) => plansAbout(exerciseOr(exercises, e.exerciseId), plans).length > 0);
 
   const save = async () => {
     const saved = await attempt('Couldn’t save the routine.', () =>

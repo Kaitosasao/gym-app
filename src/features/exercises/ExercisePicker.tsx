@@ -18,6 +18,8 @@ export interface ExercisePickerProps {
   title?: string;
   /** Already in the workout or routine: marked, but still available. */
   already?: readonly Id[];
+  /** Make a new one and come back. Gets what was ticked so far and what was typed. */
+  onMakeOwn?: (chosen: Id[], name: string) => void;
   /** Start with this muscle chosen. */
   muscle?: Muscle | null;
 }
@@ -34,6 +36,7 @@ function OpenPicker({
   multiple = false,
   title = multiple ? 'Add exercises' : 'Choose an exercise',
   already = [],
+  onMakeOwn,
   muscle: startMuscle = null,
 }: ExercisePickerProps) {
   const exercises = useExercises();
@@ -126,9 +129,23 @@ function OpenPicker({
         ) : (
           <EmptyState title="No exercise found">Check the spelling, or make your own.</EmptyState>
         )}
-        <LinkButton to="/exercises/new" variant="quiet" full icon={<Plus size={18} aria-hidden />}>
-          Make your own exercise
-        </LinkButton>
+        {onMakeOwn ? (
+          <Button
+            variant="quiet"
+            full
+            icon={<Plus size={18} aria-hidden />}
+            onClick={() => {
+              onClose();
+              onMakeOwn(chosen, found.length === 0 ? query.trim() : '');
+            }}
+          >
+            Make your own exercise
+          </Button>
+        ) : (
+          <LinkButton to="/exercises/new" variant="quiet" full icon={<Plus size={18} aria-hidden />}>
+            Make your own exercise
+          </LinkButton>
+        )}
       </div>
     </Sheet>
   );

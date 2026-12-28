@@ -1,6 +1,6 @@
 import { DatabaseBackup, FileDown, HeartPulse, Info, Target } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { applyUpdate, useUpdateReady } from '@/app/updates';
+import { UpdateNotice } from '@/app/UpdateNotice';
 import { updateSettings } from '@/data/settings';
 import { usePlans, useSettings } from '@/data/stores';
 import { relativeDayInText, dayKey } from '@/domain/dates';
@@ -8,7 +8,7 @@ import { effortChoices, effortName } from '@/domain/effort';
 import { BARS, EXTRA_PLATES, PLATES, withUnits } from '@/domain/settings';
 import type { Settings } from '@/domain/types';
 import { formatWeight, sameWeight } from '@/domain/units';
-import { attempt, Button, Card, Chips, List, Notice, Row, Screen, Section, Segmented, Select, Switch, TextField, toast } from '@/ui';
+import { attempt, Card, Chips, List, Row, Screen, Section, Segmented, Select, Switch, TextField, toast } from '@/ui';
 
 const set = (change: Partial<Omit<Settings, 'id'>>) => void attempt('Couldn’t save that.', () => updateSettings(change));
 
@@ -34,16 +34,11 @@ function NameField() {
 export function SettingsScreen() {
   const s = useSettings();
   const plans = usePlans();
-  const update = useUpdateReady();
   const plates = [...new Set([...EXTRA_PLATES[s.units], ...PLATES[s.units]])].sort((a, b) => b - a);
 
   return (
     <Screen title="Settings" back="/">
-      {update && (
-        <Notice tone="good" title="A new version is ready" action={<Button size="s" variant="primary" onClick={applyUpdate}>Update now</Button>}>
-          Takes a second. Your data stays.
-        </Notice>
-      )}
+      <UpdateNotice />
       <List>
         <Row to="/settings/backup" icon={<DatabaseBackup size={20} />} title="Backup" detail={s.lastBackupAt ? `Last one ${relativeDayInText(dayKey(s.lastBackupAt))}` : 'Not backed up yet'} />
         <Row to="/settings/import" icon={<FileDown size={20} />} title="Import from Strong or Hevy" />

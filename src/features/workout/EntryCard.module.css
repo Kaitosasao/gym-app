@@ -8,13 +8,12 @@
   display: flex;
   align-items: flex-start;
   gap: var(--gap-2);
-  padding: 6px 0 4px 6px;
+  padding: 0 0 4px 6px;
 }
 
 .names {
   flex: 1;
   min-width: 0;
-  padding-top: 5px;
 }
 
 .name {
@@ -22,12 +21,16 @@
   line-height: 1.25;
 }
 
+/* The whole line is the target, 44 px high. */
 .name a {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
   text-decoration: none;
 }
 
 .target {
-  margin-top: 2px;
+  margin-top: -6px;
   color: var(--ink-2);
   font-size: var(--text-small);
 }
@@ -105,7 +108,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) minmax(62px, 74px) minmax(54px, 64px) 46px;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(62px, 74px) minmax(54px, 64px) 46px;
   align-items: center;
   gap: 5px;
 }
@@ -113,7 +116,7 @@
 @media (max-width: 350px) {
   .columns,
   .row {
-    grid-template-columns: 26px minmax(0, 1fr) 58px 48px 44px;
+    grid-template-columns: 44px minmax(0, 1fr) 58px 46px 44px;
     gap: 4px;
   }
 }
@@ -209,7 +212,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  padding: 0 12px 8px 43px;
+  padding: 0 12px 8px 49px;
   font-size: var(--text-small);
   color: var(--ink-2);
 }

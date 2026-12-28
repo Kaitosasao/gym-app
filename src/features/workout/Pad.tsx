@@ -58,7 +58,7 @@ export function Pad(props: PadProps) {
   }, []);
 
   return (
-    <div className={styles.pad} role="group" aria-label={title}>
+    <div className={styles.pad} data-dock role="group" aria-label={title}>
       <div className={styles.top}>
         <div className={styles.extra}>{children}</div>
         <IconButton label="Hide number pad" onClick={onClose}>

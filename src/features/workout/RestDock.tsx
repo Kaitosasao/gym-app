@@ -39,6 +39,45 @@ function upNext(workout: Workout, exercises: ReadonlyMap<Id, Exercise>): string 
   return next ? `Next: ${exerciseOr(exercises, next.exerciseId).name}` : 'That was the last set';
 }
 
+/** How much rest is left, with its buttons. The small one sits above the number pad. */
+export function RestRow({ workout, log, small = false }: { workout: Workout; log: Log; small?: boolean }) {
+  const now = useNow(250);
+  const exercises = useExercises();
+  const { rest } = workout;
+  if (rest === null || now - rest.endsAt >= OVER_MS) return null;
+  const change = (fn: (w: Workout) => Workout) => void attempt('Couldn’t save that.', () => log.change(fn));
+  const left = Math.ceil((rest.endsAt - now) / 1000);
+  const total = (rest.endsAt - rest.startedAt) / 1000 || 1;
+  return (
+    <div className={small ? styles.aboveThePad : undefined}>
+      <div className={styles.restRow}>
+        <p className={`display num ${styles.count} ${small ? styles.smallCount : ''} ${left <= 0 ? styles.over : ''}`} role="timer">
+          {left > 0 ? formatClock(left) : 'Rest over'}
+          {!small && <small>{upNext(workout, exercises)}</small>}
+        </p>
+        {left > 0 && (
+          <>
+            <Button aria-label="15 seconds less" onClick={() => change((w) => ops.adjustRest(w, -15, Date.now()))}>
+              −15
+            </Button>
+            <Button aria-label="15 seconds more" onClick={() => change((w) => ops.adjustRest(w, 15, Date.now()))}>
+              +15
+            </Button>
+          </>
+        )}
+        <Button variant={left > 0 ? 'secondary' : 'primary'} onClick={() => change((w) => ({ ...w, rest: null }))}>
+          {left > 0 ? 'Skip' : 'OK'}
+        </Button>
+      </div>
+      {left > 0 && !small && (
+        <div className={styles.track} aria-hidden>
+          <div style={{ transform: `scaleX(${Math.min(1, left / total)})` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Below the workout: how much rest is left, and quick questions about the set
  * that was just done.
@@ -67,7 +106,6 @@ export function RestDock({ workout, log }: { workout: Workout; log: Log }) {
 
   const change = (fn: (w: Workout) => Workout) => void attempt('Couldn’t save that.', () => log.change(fn));
   const left = rest ? Math.ceil((rest.endsAt - now) / 1000) : 0;
-  const total = rest ? (rest.endsAt - rest.startedAt) / 1000 : 1;
 
   const ratePain = async (pain: number) => {
     if (!last || !exercise || !rules) return;
@@ -80,34 +118,7 @@ export function RestDock({ workout, log }: { workout: Workout; log: Log }) {
 
   return (
     <div className={styles.dock} data-dock>
-      {showRest && (
-        <>
-          <div className={styles.restRow}>
-            <p className={`display num ${styles.count} ${left <= 0 ? styles.over : ''}`} role="timer">
-              {left > 0 ? formatClock(left) : 'Rest over'}
-              <small>{upNext(workout, exercises)}</small>
-            </p>
-            {left > 0 && (
-              <>
-                <Button aria-label="15 seconds less" onClick={() => change((w) => ops.adjustRest(w, -15, Date.now()))}>
-                  −15
-                </Button>
-                <Button aria-label="15 seconds more" onClick={() => change((w) => ops.adjustRest(w, 15, Date.now()))}>
-                  +15
-                </Button>
-              </>
-            )}
-            <Button variant={left > 0 ? 'secondary' : 'primary'} onClick={() => change((w) => ({ ...w, rest: null }))}>
-              {left > 0 ? 'Skip' : 'OK'}
-            </Button>
-          </div>
-          {left > 0 && (
-            <div className={styles.track} aria-hidden>
-              <div style={{ transform: `scaleX(${Math.min(1, left / total)})` }} />
-            </div>
-          )}
-        </>
-      )}
+      {showRest && <RestRow workout={workout} log={log} />}
       {askPain && (
         <div>
           <p className={styles.question}>Pain during that set, 0 to 10?</p>

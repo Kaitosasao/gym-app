@@ -1,5 +1,6 @@
 import type { ValueKey } from '@/domain/prefill';
-import type { Metric, Units } from '@/domain/types';
+import { dumbbellsUsed } from '@/domain/load';
+import type { LibraryExercise, Units } from '@/domain/types';
 import {
   displayToKg,
   displayToMeters,
@@ -21,8 +22,17 @@ export const FIELD_NAMES: Record<ValueKey, string> = {
 };
 
 /** Heading above a column of cells. */
-export function columnName(field: ValueKey, metric: Metric, units: Units): string {
-  if (field === 'weightKg') return metric === 'weightReps' ? weightUnit(units) : `+${weightUnit(units)}`;
+export function columnName(
+  field: ValueKey,
+  exercise: Pick<LibraryExercise, 'id' | 'metric' | 'equipment' | 'unilateral'>,
+  units: Units,
+): string {
+  if (field === 'weightKg') {
+    const unit = weightUnit(units);
+    if (exercise.metric !== 'weightReps') return `+${unit}`;
+    // A dumbbell weight is always the weight of one.
+    return dumbbellsUsed(exercise) === 2 ? `${unit} each` : unit;
+  }
   if (field === 'meters') return distanceUnit(units);
   return FIELD_NAMES[field];
 }
@@ -38,6 +48,11 @@ export function showValue(field: ValueKey, value: number, units: Units): string 
     case 'meters':
       return formatDistance(value, units, false);
   }
+}
+
+/** The field's name on the number pad. */
+export function fieldName(field: ValueKey, exercise: Pick<LibraryExercise, 'id' | 'equipment' | 'unilateral'>): string {
+  return field === 'weightKg' && dumbbellsUsed(exercise) > 0 ? 'Weight of one dumbbell' : FIELD_NAMES[field];
 }
 
 /** Digits typed for a time count from the right, like on a microwave: 130 is 1:30. */

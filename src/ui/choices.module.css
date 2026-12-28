@@ -64,6 +64,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 44px;
   min-height: 36px;
   padding: 6px 14px;
   border-radius: var(--radius-full);

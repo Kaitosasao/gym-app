@@ -115,3 +115,15 @@
   background: var(--ink);
   transform-origin: left;
 }
+
+.restRow + .track {
+  margin-top: var(--gap-3);
+}
+
+.aboveThePad {
+  margin-bottom: var(--gap-2);
+}
+
+.smallCount {
+  font-size: 1.5rem;
+}

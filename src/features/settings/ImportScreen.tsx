@@ -4,6 +4,7 @@ import { countKnown, importLog } from '@/data/imports';
 import { useExercises, useSettings } from '@/data/stores';
 import { dayKey, formatDay } from '@/domain/dates';
 import { detectLog, readLog } from '@/domain/importLogs';
+import { dumbbellsUsed } from '@/domain/load';
 import type { Id, Units } from '@/domain/types';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
 import { matchExerciseName } from '@/library/search';
@@ -17,6 +18,7 @@ interface Loaded {
 }
 
 const NEW = 'new';
+const NO_DUMBBELL = { id: '', equipment: 'other', unilateral: false } as const;
 
 export function ImportScreen() {
   const exercises = useExercises();
@@ -25,6 +27,8 @@ export function ImportScreen() {
   const [unit, setUnit] = useState<Units | null>(null);
   /** The user's own choices: an exercise id, or 'new'. */
   const [picked, setPicked] = useState<Record<string, Id>>({});
+  /** Some people type the weight of both dumbbells together. */
+  const [bothDumbbells, setBothDumbbells] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -59,7 +63,7 @@ export function ImportScreen() {
     if (!log) return;
     setBusy(true);
     const chosen = new Map(names.flatMap((n): [string, Id][] => { const id = idFor(n); return id ? [[n.name, id]] : []; }));
-    const result = await attempt('Couldn’t import the workouts.', () => importLog(log, chosen, exercises));
+    const result = await attempt('Couldn’t import the workouts.', () => importLog(log, chosen, exercises, { bothDumbbells }));
     setBusy(false);
     if (!result) return;
     navigate('/history', { replace: true });
@@ -78,6 +82,7 @@ export function ImportScreen() {
       />
     );
   };
+  const hasDumbbells = names.some((n) => dumbbellsUsed(exercises.get(idFor(n) ?? '') ?? NO_DUMBBELL) === 2);
   const first = log?.workouts[0];
   const last = log?.workouts.at(-1);
   const fresh = log && file ? log.workouts.length - file.known : 0;
@@ -128,6 +133,16 @@ export function ImportScreen() {
             {(file?.known ?? 0) > 0 && ` ${file?.known} are already on this phone and will be skipped.`}
             {log.skippedRows > 0 && ` ${log.skippedRows} empty or unreadable rows are left out.`}
           </Notice>
+          {hasDumbbells && (
+            <Section title="How did you write dumbbell weights?" hint="Two dumbbells of 20 can be logged as 20 or as 40. Here it’s always the weight of one.">
+              <Segmented<'one' | 'both'>
+                label="Dumbbell weights in the file"
+                value={bothDumbbells ? 'both' : 'one'}
+                onChange={(v) => setBothDumbbells(v === 'both')}
+                options={[{ value: 'one', label: 'One dumbbell' }, { value: 'both', label: 'Both together' }]}
+              />
+            </Section>
+          )}
           {unknown.length > 0 && (
             <Section title="Check these" hint="Tap one to choose which exercise it is. New exercises don’t have muscles yet; add those later on their page.">
               <List>{unknown.map(row)}</List>

@@ -196,8 +196,14 @@ export async function restoreBackup(backup: Backup): Promise<Counts> {
   return { workouts: workouts.length, sets: countAllSets(workouts), photos: await withDatabase(() => db.photos.count()) };
 }
 
-/** Everything gone, as if the app was just installed. */
+/** Everything gone, as if the app was just installed: also keys, unsaved edits and other small things. */
 export async function deleteEverything(): Promise<void> {
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+  } catch {
+    // No such storage, so there's nothing in it.
+  }
   await withDatabase(() =>
     db.transaction('rw', db.tables, async () => {
       for (const table of db.tables) await table.clear();

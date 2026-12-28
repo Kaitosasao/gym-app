@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocation } from '@/app/router';
 import { removeCustomExercise, saveCustomExercise, updateExercisePrefs } from '@/data/exercises';
 import { useExercises, useGoals, useSettings } from '@/data/stores';
 import { describeRest } from '@/domain/describe';
@@ -11,6 +12,7 @@ import { EQUIPMENT, type BarType, type CustomExercise, type Equipment, type Exer
 import { displayToKg, formatWeight, kgToDisplay, weightUnit } from '@/domain/units';
 import { LIBRARY_BY_ID } from '@/library/exercises';
 import { attempt, Button, confirm, EmptyState, goBack, MusclePicker, navigate, NumberField, Screen, Section, Select, Switch, TextArea, TextField, toast } from '@/ui';
+import { deliverExercise } from './ownExercise';
 import { BAR_NAMES, EQUIPMENT_NAMES, METRIC_NAMES } from './names';
 
 const BLANK: Exercise = {
@@ -38,6 +40,8 @@ const RESTS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
 export function ExerciseEditor({ id }: { id: Id | null }) {
   const exercise = useExercises().get(id ?? '');
+  const { query } = useLocation();
+  const [blank] = useState(() => ({ ...BLANK, name: query.get('name') ?? '' }));
   if (id !== null && !exercise) {
     return (
       <Screen title="Edit exercise" back="/exercises">
@@ -45,7 +49,7 @@ export function ExerciseEditor({ id }: { id: Id | null }) {
       </Screen>
     );
   }
-  return <Editing key={id ?? 'new'} original={exercise ?? BLANK} isNew={id === null} />;
+  return <Editing key={id ?? 'new'} original={exercise ?? blank} isNew={id === null} />;
 }
 
 /** Keep the weights of muscles that stay chosen; new ones get the usual amount. */
@@ -61,6 +65,7 @@ function withMuscles(before: MuscleWeights, direct: readonly Muscle[], helpers: 
 }
 
 function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
+  const askedBy = useLocation().query.get('for');
   const settings = useSettings();
   const goals = useGoals();
   const { units } = settings;
@@ -99,6 +104,7 @@ function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
         restSec: draft.restSec,
         incrementKg: draft.incrementKg,
         barKg: draft.barKg,
+        maxKg: draft.maxKg,
         splitSides: draft.unilateral && draft.splitSides,
         note: draft.note.trim(),
         archived: draft.archived,
@@ -107,7 +113,8 @@ function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
     });
     setBusy(false);
     if (!ok) return;
-    if (isNew) navigate(`/exercises/${id}`, { replace: true });
+    if (isNew && deliverExercise(askedBy, id)) goBack('/');
+    else if (isNew) navigate(`/exercises/${id}`, { replace: true });
     else goBack(`/exercises/${id}`);
   };
 
@@ -226,7 +233,7 @@ function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
         />
         {draft.metric !== 'cardio' && (
           <NumberField
-            label="Smallest weight step"
+            label={draft.equipment === 'dumbbell' ? 'Smallest weight step, for one dumbbell' : 'Smallest weight step'}
             unit={weightUnit(units)}
             placeholder={formatWeight(usualStep, units)}
             min={0.1}
@@ -234,6 +241,17 @@ function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
             value={show(draft.incrementKg)}
             onChange={(v) => change({ incrementKg: toKg(v) })}
             hint="What the plus and minus buttons and suggestions add."
+          />
+        )}
+        {draft.metric !== 'cardio' && (
+          <NumberField
+            label="Never more than"
+            unit={weightUnit(units)}
+            min={0.1}
+            max={1000}
+            value={show(draft.maxKg)}
+            onChange={(v) => change({ maxKg: toKg(v) })}
+            hint={`Your own maximum${draft.equipment === 'dumbbell' ? ' for one dumbbell' : ''}. Suggestions stay under it, and you get a question when you go over. Leave empty for no maximum.`}
           />
         )}
         {usualBar !== null && (

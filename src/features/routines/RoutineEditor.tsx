@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Repeat2, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { clearDraft, readDraft, writeDraft } from '@/data/drafts';
 import { blankRoutine, saveRoutine } from '@/data/routines';
 import { useExercises, useGoals, useRoutines, useSettings } from '@/data/stores';
 import { weekdayName, weekOrder } from '@/domain/dates';
@@ -9,7 +10,8 @@ import { exerciseOr } from '@/domain/exercises';
 import { newRoutineItem, restSecondsFor } from '@/domain/goals';
 import type { Exercise, Id, ProgressionMethod, Routine, RoutineItem } from '@/domain/types';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
-import { attempt, Button, Chips, confirm, EmptyState, goBack, IconButton, List, navigate, NumberField, Row, Screen, Section, Select, Sheet, Stepper, TextArea, TextField } from '@/ui';
+import { madeFor, makeOwnExercise, takeExercises } from '@/features/exercises/ownExercise';
+import { attempt, Button, Chips, confirm, EmptyState, goBack, IconButton, List, navigate, Notice, NumberField, Row, Screen, Section, Select, Sheet, Stepper, TextArea, TextField } from '@/ui';
 import styles from './Routines.module.css';
 
 export function RoutineEditor({ id }: { id: Id | null }) {
@@ -29,7 +31,25 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
   const exercises = useExercises();
   const goals = useGoals();
   const { weekStartsOn } = useSettings();
-  const [draft, setDraft] = useState(original);
+  const key = isNew ? 'routine:new' : `routine:${original.id}`;
+  const [kept] = useState(() => {
+    const d = readDraft<Routine>(key)?.value;
+    return d && Array.isArray(d.items) ? d : null;
+  });
+  const [showKept, setShowKept] = useState(() => kept !== null && madeFor(key) === null);
+  const [draft, setDraft] = useState(() => {
+    const start = kept ?? original;
+    // An exercise that was just made for this routine.
+    const made = madeFor(key);
+    if (!made) return start;
+    const fresh = made.ids.map((id) => newRoutineItem(exerciseOr(exercises, id), goals));
+    return {
+      ...start,
+      items: made.replace ? start.items.map((i) => (i.id === made.replace ? (fresh[0] as RoutineItem) : i)) : [...start.items, ...fresh],
+    };
+  });
+  useEffect(() => void takeExercises(key), [key]);
+  const closed = useRef(false);
   const [picking, setPicking] = useState<'add' | Id | null>(null);
   const [editing, setEditing] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +62,20 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
     items.splice(index + by, 0, item as RoutineItem);
     change({ items });
   };
+  // Kept on every change, so closing the app or going back loses nothing.
+  useEffect(() => {
+    if (draft === original || closed.current) return;
+    writeDraft(key, {
+      value: draft,
+      title: isNew ? 'A routine you were making' : `Edits to ${original.name}`,
+      path: isNew ? '/routines/new' : `/routines/${original.id}/edit`,
+    });
+  }, [draft, original, key, isNew]);
+  const leave = () => {
+    closed.current = true;
+    clearDraft(key);
+  };
+
   const open = draft.items.find((i) => i.id === editing);
 
   const save = async () => {
@@ -51,11 +85,13 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
     );
     setBusy(false);
     if (!saved) return;
+    leave();
     if (isNew) navigate(`/routines/${saved.id}`, { replace: true });
     else goBack(`/routines/${saved.id}`);
   };
   const cancel = async () => {
     if (draft !== original && !(await confirm({ title: 'Throw away your changes?', action: 'Throw away', danger: true }))) return;
+    leave();
     goBack('/routines');
   };
 
@@ -74,6 +110,30 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
         </div>
       }
     >
+      {showKept && (
+        <Notice
+          title="Your unsaved changes are still here"
+          action={
+            <>
+              <Button size="s" variant="primary" onClick={() => setShowKept(false)}>
+                Carry on
+              </Button>
+              <Button
+                size="s"
+                onClick={() => {
+                  clearDraft(key);
+                  setDraft(original);
+                  setShowKept(false);
+                }}
+              >
+                Start over
+              </Button>
+            </>
+          }
+        >
+          Nothing is final until you tap Save.
+        </Notice>
+      )}
       <TextField label="Name" value={draft.name} placeholder="Upper body" onChange={(name) => change({ name })} />
       <Section title="Days" hint="Optional. The routine shows up on Today on these days.">
         <Chips
@@ -123,6 +183,7 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
         multiple={picking === 'add'}
         already={draft.items.map((i) => i.exerciseId)}
         onClose={() => setPicking(null)}
+        onMakeOwn={(chosen, name) => makeOwnExercise(key, chosen, picking === 'add' ? null : picking, name)}
         onPick={(ids) => {
           const fresh = ids.map((id) => newRoutineItem(exerciseOr(exercises, id), goals));
           if (picking === 'add') change({ items: [...draft.items, ...fresh] });

@@ -1,15 +1,16 @@
 import { NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useActiveWorkout, useSettings } from '@/data/stores';
+import { useActiveWorkout, usePlans, useSettings } from '@/data/stores';
 import { formatTime } from '@/domain/dates';
 import { countDoneSets, lastActivity } from '@/domain/sessions';
+import { generalLimits } from '@/domain/rehab';
 import type { Workout } from '@/domain/types';
 import { formatClock, formatMinutes } from '@/domain/units';
 import { attempt, Button, confirm, EmptyState, LinkButton, Menu, Notice, Screen, useNow } from '@/ui';
 import styles from './Editor.module.css';
 import { discard, finish } from './finish';
 import { useLiveLog, type Log } from './log';
-import { RestDock } from './RestDock';
+import { RestDock, RestRow } from './RestDock';
 import { NoteSheet, useEditor } from './useEditor';
 
 /** The workout in progress. */
@@ -67,7 +68,16 @@ function Active({ workout }: { workout: Workout }) {
           </Button>
         </>
       }
-      footer={pad ?? <Dock workout={workout} log={log} />}
+      footer={
+        pad ? (
+          <>
+            <RestRow workout={workout} log={log} small />
+            {pad}
+          </>
+        ) : (
+          <Dock workout={workout} log={log} />
+        )
+      }
     >
       <Idle workout={workout} />
       {workout.entries.length === 0 && (
@@ -75,6 +85,7 @@ function Active({ workout }: { workout: Workout }) {
           Add an exercise and the numbers from last time fill themselves in.
         </EmptyState>
       )}
+      <GeneralLimits />
       {workout.note && <Notice title="Note">{workout.note}</Notice>}
       {list}
       {sheet && (
@@ -86,6 +97,21 @@ function Active({ workout }: { workout: Workout }) {
         />
       )}
     </Screen>
+  );
+}
+
+/** Limits that hold for the whole workout, not for one exercise. */
+export function GeneralLimits() {
+  const plans = usePlans();
+  const { units } = useSettings();
+  const limits = generalLimits(plans, units);
+  if (limits.length === 0) return null;
+  return (
+    <Notice tone="caution" title="Limits for everything you do">
+      {limits.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+    </Notice>
   );
 }
 

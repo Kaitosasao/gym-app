@@ -1,5 +1,6 @@
 import { newId } from '@/domain/ids';
 import { guessMetric, importKey, toWorkouts, type ImportedLog } from '@/domain/importLogs';
+import { dumbbellsUsed } from '@/domain/load';
 import type { CustomExercise, Exercise, Id } from '@/domain/types';
 import { db, withDatabase } from './db';
 
@@ -18,6 +19,7 @@ export async function importLog(
   log: ImportedLog,
   chosen: ReadonlyMap<string, Id>,
   exercises: ReadonlyMap<Id, Exercise>,
+  options: { bothDumbbells?: boolean } = {},
 ): Promise<{ added: number; skipped: number; created: number }> {
   const fresh = new Map<string, CustomExercise>();
   for (const w of log.workouts) {
@@ -41,7 +43,20 @@ export async function importLog(
   }
   const idFor = (name: string): Id => chosen.get(name) ?? (fresh.get(name) as CustomExercise).id;
   const made = new Map([...fresh.values()].map((e) => [e.id, e]));
-  const workouts = toWorkouts(log, idFor, (id) => exercises.get(id)?.metric ?? made.get(id)?.metric ?? 'weightReps');
+  const imported = toWorkouts(log, idFor, (id) => exercises.get(id)?.metric ?? made.get(id)?.metric ?? 'weightReps');
+  // A dumbbell weight is always the weight of one here.
+  const halve = (id: Id) => {
+    const e = exercises.get(id);
+    return options.bothDumbbells === true && e !== undefined && dumbbellsUsed(e) === 2;
+  };
+  const workouts = imported.map((w) => ({
+    ...w,
+    entries: w.entries.map((e) =>
+      halve(e.exerciseId)
+        ? { ...e, sets: e.sets.map((s) => ({ ...s, weightKg: s.weightKg === null ? null : s.weightKg / 2 })) }
+        : e,
+    ),
+  }));
 
   return await withDatabase(() =>
     db.transaction('rw', db.workouts, db.exercises, async () => {

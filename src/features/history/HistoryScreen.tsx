@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Dumbbell } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Dumbbell } from 'lucide-react';
 import { useExercises, useSettings, useWorkouts } from '@/data/stores';
 import { addDays, addMonths, daysBetween, firstDayOfMonth, formatDay, formatMonth, lastDayOfMonth, monthKey, startOfWeek, weekdayName, weekOrder } from '@/domain/dates';
 import { exerciseOr } from '@/domain/exercises';
@@ -23,7 +23,12 @@ export function HistoryScreen() {
         <EmptyState
           icon={<Dumbbell size={32} aria-hidden />}
           title="No workouts yet"
-          action={<LinkButton to="/settings/import">Bring in my Strong or Hevy history</LinkButton>}
+          action={
+            <>
+              <LinkButton to="/log-past">Log a past workout</LinkButton>
+              <LinkButton to="/settings/import">Bring in my Strong or Hevy history</LinkButton>
+            </>
+          }
         >
           Finished workouts show up here.
         </EmptyState>
@@ -100,6 +105,9 @@ export function HistoryScreen() {
       ) : (
         <EmptyState title="Nothing logged this month" />
       )}
+      <LinkButton to="/log-past" full icon={<CalendarPlus size={18} aria-hidden />}>
+        Log a past workout
+      </LinkButton>
     </Screen>
   );
 }

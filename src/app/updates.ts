@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { activeWorkoutStore } from '@/data/stores';
 
 /**
  * New versions. The phone downloads one in the background; it only starts when
@@ -53,7 +54,7 @@ export function watchForUpdates(): void {
 
 /** Start the new version. Reloads the app. */
 export function applyUpdate(): void {
-  if (!waiting) return;
+  if (!waiting || activeWorkoutStore.get()) return;
   navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), {
     once: true,
   });

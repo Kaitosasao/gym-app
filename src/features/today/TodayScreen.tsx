@@ -1,5 +1,7 @@
 import { ChevronDown, ClipboardList, Dumbbell, HardDriveDownload, Play, Plus, Settings2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { UpdateNotice } from '@/app/UpdateNotice';
+import { allDrafts, clearDraft } from '@/data/drafts';
 import { useActiveWorkout, useExercises, useGoals, useMeasurements, useRoutines, useSettings, useWorkouts } from '@/data/stores';
 import { exercisesFor, musclesToWorkOn } from '@/domain/attention';
 import { dayKey, daysBetween, formatDay, relativeDayInText, startOfWeek, weekdayOf } from '@/domain/dates';
@@ -15,6 +17,7 @@ import { start } from '@/features/workout/start';
 import {
   Button,
   Card,
+  confirm,
   IconLink,
   LinkButton,
   List,
@@ -72,6 +75,8 @@ export function TodayScreen() {
         </p>
       </div>
 
+      <UpdateNotice />
+      <Unsaved />
       <RehabToday />
 
       {active ? (
@@ -138,6 +143,39 @@ export function TodayScreen() {
         ]}
       />
     </Screen>
+  );
+}
+
+/** Edits that were never saved, so they're easy to find after the app was closed. */
+function Unsaved() {
+  const [drafts, setDrafts] = useState(allDrafts);
+  if (drafts.length === 0) return null;
+  const forget = async (key: string, title: string) => {
+    if (!(await confirm({ title: 'Throw this away?', body: title, action: 'Throw away', danger: true }))) return;
+    clearDraft(key);
+    setDrafts(allDrafts());
+  };
+  return (
+    <>
+      {drafts.map((d) => (
+        <Notice
+          key={d.key}
+          title="Not saved yet"
+          action={
+            <>
+              <LinkButton to={d.path} size="s" variant="primary">
+                Carry on
+              </LinkButton>
+              <Button size="s" onClick={() => void forget(d.key, d.title)}>
+                Throw away
+              </Button>
+            </>
+          }
+        >
+          {d.title}
+        </Notice>
+      ))}
+    </>
   );
 }
 

@@ -14,11 +14,12 @@ import { formatWeight } from '@/domain/units';
 import * as ops from '@/domain/workoutOps';
 import { describeSet } from '@/domain/describe';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
+import { makeOwnExercise, takeExercises } from '@/features/exercises/ownExercise';
 import { attempt, Button, Chips, confirm, MenuSheet, PlateGuide, Segmented, Select, Sheet, TextArea, toast } from '@/ui';
-import { FIELD_NAMES, stepValue, textToValue, typeKey } from './cells';
+import { fieldName, stepValue, textToValue, typeKey } from './cells';
 import { EntryCard, type ActiveCell, type EntryActions } from './EntryCard';
 import styles from './Editor.module.css';
-import { allowedByPlan, restFor, type Log } from './log';
+import { allowedByPlan, askToGoOver, restFor, type Log } from './log';
 import { Pad } from './Pad';
 
 type Picking = { kind: 'add' } | { kind: 'replace'; entryId: Id } | null;
@@ -42,7 +43,12 @@ const lights = (
  * Everything for logging sets: the list of exercises, the number pad and the
  * menus. Used for the workout in progress and for editing past ones.
  */
-export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: ReactNode; add: () => void } {
+export function useEditor(
+  workout: Workout,
+  log: Log,
+  /** Names this workout when a new exercise is made for it. */
+  owner = `workout:${workout.id}`,
+): { list: ReactNode; pad: ReactNode; add: () => void } {
   const settings = useSettings();
   const exercises = useExercises();
   const plans = usePlans();
@@ -69,7 +75,7 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
   }, [ids, history, workout.id, workout.startedAt]);
 
   const ghostOf = (entry: WorkoutEntry, setId: Id) =>
-    ghostValues(entry, entry.sets.findIndex((s) => s.id === setId), past.get(entry.exerciseId)?.[0] ?? null);
+    ghostValues(entry, entry.sets.findIndex((s) => s.id === setId), past.get(entry.exerciseId)?.[0] ?? null, rulesForExercise(exerciseOr(exercises, entry.exerciseId), plans));
   const pastRef = useRef(ghostOf);
   useEffect(() => {
     pastRef.current = ghostOf;
@@ -100,6 +106,59 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
     },
     [locate, log],
   );
+
+  /**
+   * A set that's already ticked can still go over a limit when its numbers
+   * change. Ask once the typing is over, and put the old numbers back on a no.
+   */
+  const checkEdited = useCallback(
+    async (entryId: Id, before: WorkoutSet) => {
+      await lastEdit.current;
+      const { entry, set, exercise } = locate(entryId, before.id);
+      if (!entry || !set || !isDone(set) || !isDone(before)) return;
+      const fresh = set.limitWarnings.filter((w) => !before.limitWarnings.includes(w));
+      if (fresh.length === 0) return;
+      if (await askToGoOver(entry, exercise, fresh, { action: 'Keep it', cancel: 'Put the old numbers back' })) return;
+      await attempt(COULDNT, () =>
+        log.change((w) =>
+          ops.mapSet(w, entryId, before.id, (s) => ({
+            ...s,
+            weightKg: before.weightKg,
+            reps: before.reps,
+            seconds: before.seconds,
+            meters: before.meters,
+            kind: before.kind,
+            limitWarnings: before.limitWarnings,
+          })),
+        ),
+      );
+    },
+    [locate, log],
+  );
+  const editing = useRef<{ entryId: Id; before: WorkoutSet } | null>(null);
+  const activeSet = active?.setId ?? null;
+  useEffect(() => {
+    const left = editing.current;
+    if (left && left.before.id !== activeSet) {
+      editing.current = null;
+      void checkEdited(left.entryId, left.before);
+    }
+    if (active && !editing.current) {
+      const { set } = locate(active.entryId, active.setId);
+      if (set) editing.current = { entryId: active.entryId, before: set };
+    }
+  }, [active, activeSet, checkEdited, locate]);
+
+  // An exercise that was just made for this workout.
+  useEffect(() => {
+    const made = takeExercises(owner);
+    if (!made) return;
+    void attempt('Couldn’t add the exercise.', async () => {
+      if (made.replace) await log.replace(made.replace, made.ids[0] as Id);
+      else await log.add(made.ids);
+      toast('Added to your workout.');
+    });
+  }, [owner, log]);
 
   const tick = useCallback(
     async (entryId: Id, setId: Id) => {
@@ -202,7 +261,7 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
     };
     pad = (
       <Pad
-        title={`${FIELD_NAMES[field]}, ${exercise.name}`}
+        title={`${fieldName(field, exercise)}, ${exercise.name}`}
         point={field === 'weightKg' || field === 'meters'}
         stepLabel={
           field === 'weightKg' ? formatWeight(step, units, true) : field === 'seconds' ? '5 s' : field === 'meters' ? '100 m' : '1 rep'
@@ -297,7 +356,7 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
             plans={plans}
             settings={settings}
             active={active?.entryId === entry.id ? active : null}
-            live={log.live}
+            advise={log.advise}
             actions={actions}
           />
         );
@@ -308,6 +367,7 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
         multiple={picking?.kind === 'add'}
         title={picking?.kind === 'replace' ? 'Replace with' : 'Add exercises'}
         already={workout.exerciseIds}
+        onMakeOwn={(chosen, name) => makeOwnExercise(owner, chosen, picking?.kind === 'replace' ? picking.entryId : null, name)}
         onClose={() => setPicking(null)}
         onPick={(chosen) => {
           const target = picking;
@@ -409,7 +469,10 @@ export function useEditor(workout: Workout, log: Log): { list: ReactNode; pad: R
           title={`${entryExercise.name}${setOpenNow.side ? `, ${SIDE_NAMES[setOpenNow.side].toLowerCase()}` : ''}`}
           scale={effortScale}
           rateable={entryExercise.metric !== 'cardio'}
-          onChange={(c) => void editSet(entryOpen.id, setOpenNow.id, c)}
+          onChange={(c) => {
+            const before = setOpenNow;
+            void editSet(entryOpen.id, before.id, c).then(() => c.kind && checkEdited(entryOpen.id, before));
+          }}
           onRemove={() => {
             const removed = setOpenNow;
             const index = entryOpen.sets.indexOf(removed);

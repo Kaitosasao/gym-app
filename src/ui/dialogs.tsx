@@ -22,6 +22,8 @@ export interface ReasonOptions extends Shared {
   /** Label above the text box. */
   label: string;
   placeholder?: string;
+  /** Already filled in. */
+  initial?: string | undefined;
   /** Allow an empty answer. */
   optional?: boolean;
 }
@@ -111,14 +113,14 @@ function ReasonSheet({
   options: ReasonOptions;
   onAnswer: (text: string | null) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(options.initial ?? '');
   const trimmed = text.trim();
   return (
     <Sheet
       open
       onClose={() => onAnswer(null)}
       title={options.title}
-      dismissible={trimmed === ''}
+      dismissible={trimmed === (options.initial ?? '')}
       footer={
         <>
           <Button

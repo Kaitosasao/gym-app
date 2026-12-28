@@ -48,7 +48,7 @@ export function PrescriptionSheet({ item, onClose, onSave, onRemove }: { item: R
               <NumberField label="to" whole min={1} max={100} value={draft.repMax} onChange={(repMax) => change({ repMax })} />
             </>
           )}
-          <NumberField label="Weight, at most" unit={weightUnit(units)} min={0} max={999} placeholder="None" value={draft.loadKg === null ? null : Number(kgToDisplay(draft.loadKg, units).toFixed(2))} onChange={(v) => change({ loadKg: v === null ? null : displayToKg(v, units) })} />
+          <NumberField label="Weight, at most" hint="With dumbbells: the weight of one." unit={weightUnit(units)} min={0} max={999} placeholder="None" value={draft.loadKg === null ? null : Number(kgToDisplay(draft.loadKg, units).toFixed(2))} onChange={(v) => change({ loadKg: v === null ? null : displayToKg(v, units) })} />
         </div>
         {backwards && <p role="alert">The first number of reps should be the smaller one.</p>}
         <TextField label="Note (optional)" placeholder="For example: slow on the way down" value={draft.note} onChange={(note) => change({ note })} maxLength={200} />

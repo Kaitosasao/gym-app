@@ -10,7 +10,7 @@ import { formatWeight } from '@/domain/units';
 import { Link } from '@/app/router';
 import { IconButton } from '@/ui/Button';
 import { cx } from '@/ui/cx';
-import { columnName, FIELD_NAMES, showText, showValue } from './cells';
+import { columnName, fieldName, showText, showValue } from './cells';
 import styles from './EntryCard.module.css';
 
 export interface ActiveCell {
@@ -57,7 +57,7 @@ export const EntryCard = memo(function EntryCard({
   settings,
   active,
   records,
-  live,
+  advise,
   actions,
 }: {
   entry: WorkoutEntry;
@@ -68,17 +68,19 @@ export const EntryCard = memo(function EntryCard({
   settings: Settings;
   active: ActiveCell | null;
   records: ReadonlySet<Id>;
-  live: boolean;
+  /** Show what to lift next. Not when changing an old workout. */
+  advise: boolean;
   actions: EntryActions;
 }) {
   const { units } = settings;
   const fields = fieldsFor(exercise.metric);
   const open = entry.sets.some((s) => !isDone(s));
-  const suggestions = live && open ? entry.suggestions.filter((s) => s.status === 'open') : [];
+  const suggestions = advise && open ? entry.suggestions.filter((s) => s.status === 'open') : [];
   const notes = [
     rules.maxRangeDeg === null ? '' : `Range: up to ${rules.maxRangeDeg}°.`,
     ...rules.notes,
     rules.prescription?.note ?? '',
+    rules.ownMaxKg === null ? '' : `Your own maximum: ${formatWeight(rules.ownMaxKg, units, true)}.`,
   ].filter(Boolean);
   const target = [
     entry.target ? describeTarget(entry.target) : '',
@@ -146,7 +148,7 @@ export const EntryCard = memo(function EntryCard({
           <span>Set</span>
           <span className={styles.previous}>Last time</span>
           {fields.map((f) => (
-            <span key={f}>{columnName(f, exercise.metric, units)}</span>
+            <span key={f}>{columnName(f, exercise, units)}</span>
           ))}
           <span />
         </div>
@@ -158,6 +160,7 @@ export const EntryCard = memo(function EntryCard({
             entry={entry}
             exercise={exercise}
             previous={previous}
+            rules={rules}
             settings={settings}
             active={active?.setId === set.id ? active : null}
             record={records.has(set.id)}
@@ -188,6 +191,7 @@ function SetRow({
   entry,
   exercise,
   previous,
+  rules,
   settings,
   active,
   record,
@@ -198,6 +202,7 @@ function SetRow({
   entry: WorkoutEntry;
   exercise: Exercise;
   previous: ExerciseSession | null;
+  rules: ExerciseRules;
   settings: Settings;
   active: ActiveCell | null;
   record: boolean;
@@ -205,7 +210,7 @@ function SetRow({
 }) {
   const { units, effortScale } = settings;
   const done = isDone(set);
-  const ghost = ghostValues(entry, index, previous);
+  const ghost = ghostValues(entry, index, previous, rules);
   const name = label(entry, index);
   const fields = fieldsFor(exercise.metric);
 
@@ -251,7 +256,7 @@ function SetRow({
                 typing && styles.typing,
                 value === null && !(typing && active.text !== null) && styles.ghost,
               )}
-              aria-label={`${FIELD_NAMES[field]}, ${text || 'empty'}`}
+              aria-label={`${fieldName(field, exercise)}, ${text || 'empty'}`}
               aria-pressed={typing}
               onClick={() => actions.open(entry.id, set.id, field)}
             >
