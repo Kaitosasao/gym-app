@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { APP_NAME, BACKUP_FORMAT } from '@/config';
 import { dayKey } from '@/domain/dates';
+import { countAllSets } from '@/domain/sessions';
 import { defaultSettings } from '@/domain/settings';
 import type { Photo, PhotoData, Settings, Workout } from '@/domain/types';
 import { db, TABLE_NAMES, withDatabase, type TableName } from './db';
@@ -25,18 +26,24 @@ interface BackupFile {
   tables: Tables;
 }
 
-export interface Backup {
+/** What someone can count for themselves to see that nothing went missing. */
+export interface Counts {
+  workouts: number;
+  sets: number;
+  photos: number;
+}
+
+export interface Backup extends Counts {
   createdAt: number;
   tables: Tables;
   /** Without photos in the file, the ones on the phone are left alone. */
   hasPhotos: boolean;
-  workouts: number;
-  photos: number;
-  measurements: number;
 }
 
-export async function makeBackup(withPhotos: boolean): Promise<File> {
+/** With photos it becomes a ZIP, unless there are none to put in. */
+export async function makeBackup(includePhotos: boolean): Promise<File> {
   const createdAt = Date.now();
+  const withPhotos = includePhotos && (await withDatabase(() => db.photos.count())) > 0;
   const names = TABLE_NAMES.filter((n) => withPhotos || !PHOTO_TABLES.includes(n));
   const tables = await withDatabase(() =>
     db.transaction('r', names.map((n) => db.table(n)), async () => {
@@ -151,18 +158,22 @@ export async function readBackup(file: Blob): Promise<Backup> {
     delete tables.photos;
     delete tables.photoData;
   }
+  const done = (tables.workouts as unknown as Workout[]).filter((w) => w.status === 'done');
   return {
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
     tables,
     hasPhotos: tables.photos !== undefined,
-    workouts: tables.workouts.filter((w) => w.status === 'done').length,
+    workouts: done.length,
+    sets: countAllSets(done),
     photos: tables.photos?.length ?? 0,
-    measurements: tables.measurements?.length ?? 0,
   };
 }
 
-/** Replace what's on the phone with the backup. All or nothing. */
-export async function restoreBackup(backup: Backup): Promise<void> {
+/**
+ * Replace what's on the phone with the backup. All or nothing. Returns what the
+ * phone has afterwards, counted again from the database.
+ */
+export async function restoreBackup(backup: Backup): Promise<Counts> {
   const names = TABLE_NAMES.filter((n) => backup.hasPhotos || !PHOTO_TABLES.includes(n));
   const saved = backup.tables.settings?.find((s) => s.id === 'app');
   const settings = {
@@ -181,6 +192,8 @@ export async function restoreBackup(backup: Backup): Promise<void> {
     }),
   );
   settingsStore.set(settings);
+  const workouts = await finishedWorkouts();
+  return { workouts: workouts.length, sets: countAllSets(workouts), photos: await withDatabase(() => db.photos.count()) };
 }
 
 /** Everything gone, as if the app was just installed. */

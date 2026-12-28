@@ -37,8 +37,8 @@ describe('backup', () => {
     expect(file.name).toMatch(/\.zip$/);
     for (const t of db.tables) await t.clear();
     const backup = await readBackup(file);
-    expect(backup).toMatchObject({ workouts: 1, photos: 1, hasPhotos: true });
-    await restoreBackup(backup);
+    expect(backup).toMatchObject({ workouts: 1, sets: 1, photos: 1, hasPhotos: true });
+    expect(await restoreBackup(backup)).toEqual({ workouts: 1, sets: 1, photos: 1 });
     expect(await db.workouts.toArray()).toEqual(before);
     const p = (await db.photos.get('p1')) as Photo;
     expect({ ...p, thumb: null }).toEqual({ ...photo, thumb: null });
@@ -54,6 +54,27 @@ describe('backup', () => {
     await restoreBackup(await readBackup(file));
     expect(await db.workouts.count()).toBe(1);
     expect(await db.photos.count()).toBe(1);
+  });
+
+  it('counts only finished workouts and ticked sets, in the file and on the phone', async () => {
+    const open = set(70, 5);
+    open.completedAt = null;
+    await db.workouts.put({ ...done(), id: 'w2', entries: [entry('bench', [set(60, 8), set(60, 7), open])] });
+    await db.workouts.put({ ...done(), id: 'w3', status: 'active' });
+    const backup = await readBackup(await makeBackup(true));
+    expect(backup).toMatchObject({ workouts: 2, sets: 3, photos: 1 });
+    expect(await restoreBackup(backup)).toEqual({ workouts: 2, sets: 3, photos: 1 });
+    expect(await db.workouts.count()).toBe(3);
+  });
+
+  it('never wipes photos with a file that was made when there were none', async () => {
+    await db.photos.clear();
+    await db.photoData.clear();
+    const file = await makeBackup(true);
+    expect(file.name).toMatch(/\.json$/);
+    await db.photos.put(photo);
+    await db.photoData.put({ id: 'p1', bytes: bytes(9) });
+    expect(await restoreBackup(await readBackup(file))).toMatchObject({ photos: 1 });
   });
 
   it('refuses broken files and changes nothing', async () => {

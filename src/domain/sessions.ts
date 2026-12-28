@@ -27,6 +27,11 @@ export function countDoneSets(workout: Workout): number {
   return workout.entries.reduce((n, e) => n + e.sets.filter(isDone).length, 0);
 }
 
+/** Finished sets in a whole list of workouts. */
+export function countAllSets(workouts: readonly Workout[]): number {
+  return workouts.reduce((n, w) => n + countDoneSets(w), 0);
+}
+
 export function countOpenSets(workout: Workout): number {
   return workout.entries.reduce((n, e) => n + e.sets.filter((s) => !isDone(s)).length, 0);
 }
