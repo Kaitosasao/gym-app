@@ -310,7 +310,7 @@ function BackupReminder({ count, lastBackupAt }: { count: number; lastBackupAt: 
         </LinkButton>
       }
     >
-      Everything is only on this phone. If you lose it or delete the app, a backup file is the only way back.
+      A backup file is the only sure way back if you lose your phone, delete the app or make a mistake.
     </Notice>
   );
 }

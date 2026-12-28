@@ -4,7 +4,8 @@ import { updateSettings } from '@/data/settings';
 import { addDays, dayKey, timestampAt } from '@/domain/dates';
 import { parseHeart, parseHrv, parseRestingHr, parseSleep, parseWeights } from '@/domain/googleHealth';
 import type { DayKey, Workout, WorkoutHeart } from '@/domain/types';
-import { currentToken, forgetToken } from './signIn';
+import { ConnectionEnded, freshToken } from './keeper';
+import { forgetToken } from './signIn';
 
 const BASE = 'https://health.googleapis.com/v4/users/me/dataTypes';
 const FIRST_SYNC_DAYS = 90;
@@ -69,6 +70,31 @@ export function workoutsNeedingHeart(workouts: readonly Workout[], hearts: Reado
   });
 }
 
+let quiet: Promise<void> | null = null;
+/** What went wrong the last time it was done by itself. */
+export let autoProblem: string | null = null;
+const EVERY_MS = 3 * HOUR;
+
+/** By itself when the app opens, if that works without signing in. Never bothers the user. */
+export function autoSyncHealth(): Promise<void> {
+  quiet ??= (async () => {
+    const settings = await settingsStore.load();
+    if (settings.googleClientId === '' || settings.hidden.includes('health') || !navigator.onLine) return;
+    if (settings.lastHealthSyncAt !== null && settings.lastHealthSyncAt > Date.now() - EVERY_MS) return;
+    try {
+      const { problems } = await syncHealth();
+      autoProblem = problems.length > 0 ? problems.join(' ') : null;
+    } catch (error) {
+      if (error instanceof SignInNeeded) return;
+      autoProblem = error instanceof Error ? error.message : null;
+      if (!(error instanceof ConnectionEnded)) console.error('Getting Fitbit data failed', error);
+    }
+  })().finally(() => {
+    quiet = null;
+  });
+  return quiet;
+}
+
 export interface SyncResult {
   days: number;
   workouts: number;
@@ -77,7 +103,7 @@ export interface SyncResult {
 }
 
 export async function syncHealth(today: DayKey = dayKey()): Promise<SyncResult> {
-  const token = currentToken();
+  const token = await freshToken();
   if (!token) throw new SignInNeeded();
   const { lastHealthSyncAt } = settingsStore.get() ?? { lastHealthSyncAt: null };
   const oldest = addDays(today, -FIRST_SYNC_DAYS);

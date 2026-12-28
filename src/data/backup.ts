@@ -105,6 +105,9 @@ const CHECKS: Partial<Record<TableName, (row: Row) => boolean>> = {
   exercises: (e) => typeof e.name === 'string' && isObject(e.muscles),
 };
 
+/** Is this complete enough to show? Used for files and for records from the server. */
+export const isValidRow = (table: TableName, row: Row): boolean => CHECKS[table]?.(row) ?? true;
+
 const buffer = (bytes: Uint8Array): ArrayBuffer => bytes.slice().buffer as ArrayBuffer;
 
 /** Reads and checks a backup without touching the phone's data. */

@@ -51,7 +51,7 @@ export function mergeFields<T extends Rec & { times?: Record<string, Timestamp> 
     if (ta !== tb) out[key] = ta > tb ? a[key] : b[key];
     if (Math.max(ta, tb) > 0) times[key] = Math.max(ta, tb);
   }
-  return { ...out, times } as T;
+  return (Object.keys(times).length > 0 ? { ...out, times } : out) as T;
 }
 
 export function keepDeviceSettings(merged: Settings, mine: Settings): Settings {
@@ -148,21 +148,30 @@ function stricterPhase(a: RehabPhase, b: RehabPhase | undefined): RehabPhase {
 
 // --------------------------------------------------------------- workouts
 
+/** Parts of a workout that only leave a device when the user turned that on. */
+export type PrivatePart = 'health' | 'rehab';
+
 /**
- * Heart rate and pain only leave a device when the user turned that on. A copy
- * without them must not wipe them from the device that has them.
+ * A copy that was sent without heart rate or pain must not wipe them from the
+ * device that has them. `without` says which were left out; anything else that's
+ * missing was really taken out.
  */
-export function keepPrivateParts(record: Workout, mine: Workout): Workout {
+export function keepPrivateParts(record: Workout, mine: Workout, without: readonly PrivatePart[]): Workout {
+  if (without.length === 0) return record;
+  const health = without.includes('health');
+  const rehab = without.includes('rehab');
   const sets = new Map(mine.entries.flatMap((e) => e.sets.map((s) => [s.id, s] as const)));
+  const reasons = new Map(mine.entries.map((e) => [e.id, e.suggestions] as const));
   return {
     ...record,
-    painAfter: record.painAfter ?? mine.painAfter ?? null,
+    painAfter: rehab ? mine.painAfter : record.painAfter,
     entries: record.entries.map((e) => ({
       ...e,
+      suggestions: rehab ? e.suggestions.map((s, i) => (s.reason === '' ? { ...s, reason: reasons.get(e.id)?.[i]?.reason ?? '' } : s)) : e.suggestions,
       sets: e.sets.map((s) => {
         const old = sets.get(s.id);
         if (!old) return s;
-        return { ...s, heart: s.heart ?? old.heart, pain: s.pain ?? old.pain, limitWarnings: s.limitWarnings.length > 0 ? s.limitWarnings : old.limitWarnings };
+        return { ...s, ...(health ? { heart: old.heart } : {}), ...(rehab ? { pain: old.pain, limitWarnings: old.limitWarnings } : {}) };
       }),
     })),
   };
@@ -170,7 +179,7 @@ export function keepPrivateParts(record: Workout, mine: Workout): Workout {
 
 export function withoutPrivateParts(w: Workout, share: { health: boolean; rehab: boolean }): Workout {
   if (share.health && share.rehab) return w;
-  const rehab = /rehab|clinician|physio|pain|limit/i;
+  const rehab = /rehab|clinician|physio|pain|limit|swelling|giving way/i;
   return {
     ...w,
     painAfter: share.rehab ? w.painAfter : null,

@@ -4,6 +4,7 @@ import { Sparkline } from '@/charts';
 import { useInjuries, useMeasurements, usePhotos, usePlans, useSettings } from '@/data/stores';
 import { addDays, formatDay, relativeDay } from '@/domain/dates';
 import { allSeries, readingsOf, seriesName } from '@/domain/measurements';
+import { syncAvailable } from '@/data/sync/account';
 import { shows } from '@/domain/parts';
 import { rollingAverage } from '@/domain/trend';
 import { formatMeasurement } from '@/domain/units';
@@ -48,7 +49,7 @@ export function BodyScreen() {
       {tape && <Section title="Photos" action={photos.length > 0 && <SectionLink to="/body/photos">All photos</SectionLink>}>
         {photos.length === 0 ? (
           <Card>
-            <p>Take one from the front, side and back every few weeks, in the same light and spot. They stay on this phone and never go to your photo library or anyone else.</p>
+            <p>Take one from the front, side and back every few weeks, in the same light and spot. They never go to your photo library, and stay on this phone{syncAvailable ? ', unless you switch on syncing for photos' : ''}.</p>
             <LinkButton to="/body/photos" icon={<Camera size={18} aria-hidden />}>Add photos</LinkButton>
           </Card>
         ) : (

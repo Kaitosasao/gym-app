@@ -4,6 +4,7 @@ import { deleteEverything, finishedWorkouts, makeBackup, readBackup, restoreBack
 import { askToKeepData } from '@/data/boot';
 import { updateSettings } from '@/data/settings';
 import { useExercises, usePhotos, useSettings, useWorkouts } from '@/data/stores';
+import { wasSignedIn } from '@/data/sync/account';
 import { workoutsToCsv } from '@/domain/csv';
 import { dayKey, formatDay } from '@/domain/dates';
 import { countAllSets } from '@/domain/sessions';
@@ -82,7 +83,7 @@ export function BackupScreen() {
   };
 
   const wipe = async () => {
-    if (!(await confirm({ title: 'Delete all your data?', body: 'Workouts, routines, measurements, photos, rehab and settings on this phone. Make a backup first if you might want them back.', action: 'Continue', danger: true }))) return;
+    if (!(await confirm({ title: 'Delete all your data?', body: `Workouts, routines, measurements, photos, rehab and settings on this phone. Make a backup first if you might want them back.${wasSignedIn() ? ' What’s in your account stays there, and you’ll be signed out here.' : ''}`, action: 'Continue', danger: true }))) return;
     if (!(await confirm({ title: 'Really delete everything?', body: 'This can’t be undone.', action: 'Delete everything', cancel: 'Keep my data', danger: true }))) return;
     const ok = await attempt('Couldn’t delete everything.', async () => (await deleteEverything(), true));
     if (!ok) return;
@@ -98,7 +99,7 @@ export function BackupScreen() {
         </Section>
       )}
       <Notice tone={settings.lastBackupAt ? 'info' : 'caution'} title={settings.lastBackupAt ? `Last backup: ${formatDay(dayKey(settings.lastBackupAt), 'long')}` : 'No backup yet'}>
-        Your data is only on this phone. Save a backup to Files or iCloud Drive now and then. Deleting the app from your Home Screen deletes the data too.
+        {wasSignedIn() ? 'Syncing isn’t a backup: it also passes on a delete.' : 'Your data is only on this phone.'} Save a backup to Files or iCloud Drive now and then. Deleting the app from your Home Screen deletes the data too.
       </Notice>
       <Section title="Make a backup">
         <Card>

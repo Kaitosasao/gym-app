@@ -1,7 +1,8 @@
 import { navigate } from '@/app/router';
 
 /**
- * Signing in with Google without a server. The whole page goes to Google and
+ * Signing in with Google without a server, for people who don't sync (keeper.ts
+ * is for those who do). The whole page goes to Google and
  * comes back with a key in the address that works for about an hour and can
  * only read. It's kept on this phone only, never logged and never backed up.
  */
@@ -35,6 +36,10 @@ export function currentToken(): string | null {
   const t = load<Token>(TOKEN);
   // A minute of slack, so it doesn't run out halfway.
   return t && typeof t.value === 'string' && t.expiresAt > Date.now() + 60_000 ? t.value : null;
+}
+
+export function keepToken(value: string, seconds: number): void {
+  localStorage.setItem(TOKEN, JSON.stringify({ value, expiresAt: Date.now() + (seconds > 0 ? seconds : 3600) * 1000 } satisfies Token));
 }
 
 export function forgetToken(): void {
@@ -83,7 +88,7 @@ export function acceptAnswer(address: string): void {
   const value = answer.get('access_token');
   const seconds = Number(answer.get('expires_in'));
   if (!value) throw new Error('Google’s answer is incomplete. Try again.');
-  localStorage.setItem(TOKEN, JSON.stringify({ value, expiresAt: Date.now() + (seconds > 0 ? seconds : 3600) * 1000 } satisfies Token));
+  keepToken(value, seconds);
 }
 
 export type SignInResult = { ok: true } | { ok: false; message: string };

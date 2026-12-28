@@ -4,6 +4,7 @@ import { LineChart } from '@/charts';
 import { deleteGoogleData, saveManualDay } from '@/data/health';
 import { updateSettings } from '@/data/settings';
 import { useHealthDays, useSettings } from '@/data/stores';
+import { syncAvailable } from '@/data/sync/account';
 import { addDays, dayKey, formatDay, formatTime, relativeDayInText } from '@/domain/dates';
 import { average, HEALTH_METRICS, READINESS_TEXT, readinessOn, valuesBetween, type HealthMetric } from '@/domain/readiness';
 import { rollingAverage } from '@/domain/trend';
@@ -11,6 +12,7 @@ import type { HealthDay } from '@/domain/types';
 import { formatNumber } from '@/domain/units';
 import { attempt, Button, Card, confirm, DateField, LinkButton, List, Notice, NumberField, Row, Screen, Section, Sheet, Stat, StatRow, toast, useToday } from '@/ui';
 import styles from './Health.module.css';
+import { canKeep, disconnectKept } from './keeper';
 import { forgetToken, takeSignInResult } from './signIn';
 import { useSync } from './useSync';
 
@@ -29,6 +31,7 @@ export function HealthScreen() {
   const [editing, setEditing] = useState(false);
   // Coming back from Google: carry on where the user left off.
   const finishSignIn = useEffectEvent(() => {
+    void sync.finish();
     const result = takeSignInResult();
     if (result?.ok) void sync.fetchNow();
     else if (result) sync.setProblem(result.message);
@@ -43,6 +46,7 @@ export function HealthScreen() {
     if (!(await confirm({ title: 'Disconnect Google?', body: 'The app stops getting new data. You choose next what happens to the data it already has.', action: 'Disconnect' }))) return;
     const wipe = await confirm({ title: 'Also delete the data from Google?', body: 'Sleep, HRV, heart rate and weigh-ins that came from Google. What you typed in yourself stays.', action: 'Delete it', cancel: 'Keep it', danger: true });
     await attempt('Couldn’t disconnect.', async () => {
+      await disconnectKept();
       forgetToken();
       await updateSettings({ googleClientId: '', lastHealthSyncAt: null });
       if (wipe) await deleteGoogleData();
@@ -60,15 +64,26 @@ export function HealthScreen() {
               : 'No data yet. Tap below to sign in and get it.'}
           </p>
           <Button variant="primary" full busy={sync.busy} icon={<RefreshCw size={18} aria-hidden />} onClick={sync.run}>Get new data</Button>
-          <p className={styles.quiet}>Google may ask you to sign in again. That’s normal: the app only gets access for an hour at a time.</p>
+          <p className={styles.quiet}>{sync.kept ? 'The app also does this by itself when you open it.' : 'Google may ask you to sign in again. That’s normal: the app only gets access for an hour at a time.'}</p>
         </Card>
       ) : (
         <Card>
-          <p>Get your sleep, HRV and heart rate from your Fitbit through Google Health. It’s free. Setting it up takes about 15 minutes, once, and is easiest on a computer.</p>
-          <LinkButton to="/health/connect" variant="primary" full icon={<Link2 size={18} aria-hidden />}>Connect Fitbit data</LinkButton>
+          {canKeep() ? (
+            <>
+              <p>Get your sleep, HRV and heart rate from your Fitbit through Google Health. Google asks you which data the app may read. It can only read, never change anything.</p>
+              <Button variant="primary" full busy={sync.busy} icon={<Link2 size={18} aria-hidden />} onClick={() => void sync.connect()}>Connect</Button>
+              <p className={styles.quiet}>Your health data goes straight from Google to this phone. The sync server only keeps the key.</p>
+            </>
+          ) : (
+            <>
+              <p>Get your sleep, HRV and heart rate from your Fitbit through Google Health. It’s free. Setting it up takes about 15 minutes, once, and is easiest on a computer.</p>
+              {syncAvailable && <p>Sign in under Settings, Sync first. Then it’s one tap, and you don’t have to sign in every hour.</p>}
+              <LinkButton to="/health/connect" variant="primary" full icon={<Link2 size={18} aria-hidden />}>Connect Fitbit data</LinkButton>
+            </>
+          )}
         </Card>
       )}
-      {sync.problem && <Notice tone="caution" title="That didn’t work" action={connected && <LinkButton size="s" to="/health/connect">Open the steps</LinkButton>}>{sync.problem}</Notice>}
+      {sync.problem && <Notice tone="caution" title="That didn’t work" action={!sync.kept && <LinkButton size="s" to="/health/connect">Open the steps</LinkButton>}>{sync.problem}</Notice>}
 
       {days.length > 0 && (
         <Section title={day === today ? 'Today' : 'Yesterday'}>
@@ -110,7 +125,7 @@ export function HealthScreen() {
       </List>
       {connected && (
         <List>
-          <Row to="/health/connect" title="Google settings" />
+          {!sync.kept && <Row to="/health/connect" title="Google settings" />}
           <Row title="Disconnect" danger onClick={() => void disconnect()} />
         </List>
       )}

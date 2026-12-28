@@ -1,3 +1,4 @@
+import { syncAvailable } from '@/data/sync/account';
 import { Camera, Images } from 'lucide-react';
 import { useState } from 'react';
 import { deletePhoto, savePhoto } from '@/data/body';
@@ -65,7 +66,7 @@ export function PhotosScreen() {
             <PickFileButton label="Take photo" accept="image/*" capture="environment" variant="primary" full busy={busy} icon={<Camera size={18} aria-hidden />} onPick={(f) => void add(f)} />
             <PickFileButton label="Choose" accept="image/*" multiple full busy={busy} icon={<Images size={18} aria-hidden />} onPick={(f) => void add(f)} />
           </div>
-          <p>Same spot, same light, same distance. Photos are only stored in this app on this phone.</p>
+          <p>Same spot, same light, same distance. Photos are stored in this app on this phone{syncAvailable ? ', and in your account if you switch that on' : ' only'}.</p>
         </Card>
       )}
       {photos.length > 0 && (

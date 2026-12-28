@@ -35,14 +35,14 @@ const MANIFEST = JSON.stringify(
   2,
 );
 
-/** Only this app's own files may run, and only Google Health may be contacted. */
-const POLICY = [
+/** Only this app's own files may run, and only Google Health and your own sync server may be contacted. */
+const policy = (server: string) => [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' blob: data:",
-  "connect-src 'self' https://health.googleapis.com",
+  `connect-src 'self' https://health.googleapis.com${server && ` ${server}`}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -54,16 +54,19 @@ const POLICY = [
 export function installable(): Plugin {
   let outDir = '';
   let building = false;
+  let server = '';
   return {
     name: 'installable',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
       building = config.command === 'build';
+      const address = (config.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+      server = address ? new URL(address).origin : '';
     },
     transformIndexHtml(html) {
       const named = html.replaceAll('%APP_NAME%', APP_NAME).replaceAll('%APP_DESCRIPTION%', APP_DESCRIPTION);
       return building
-        ? named.replace('<!-- policy -->', `<meta http-equiv="Content-Security-Policy" content="${POLICY}" />`)
+        ? named.replace('<!-- policy -->', `<meta http-equiv="Content-Security-Policy" content="${policy(server)}" />`)
         : named.replace('<!-- policy -->', '');
     },
     configureServer(server) {

@@ -81,7 +81,9 @@ describe('other records', () => {
     const sent = withoutPrivateParts(w, { health: false, rehab: false });
     expect(JSON.stringify(sent)).not.toMatch(/140|over/);
     expect(sent.painAfter).toBeNull();
-    expect(keepPrivateParts(sent, w)).toEqual(w);
+    expect(keepPrivateParts(sent, w, ['health', 'rehab'])).toEqual(w);
     expect(withoutPrivateParts(w, { health: true, rehab: true })).toBe(w);
+    // Taken out on purpose somewhere else: then it goes here too.
+    expect(keepPrivateParts(sent, w, [])).toEqual(sent);
   });
 });

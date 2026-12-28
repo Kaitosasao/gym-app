@@ -1,8 +1,11 @@
-import { DatabaseBackup, FileDown, HeartPulse, Info, Target } from 'lucide-react';
+import { DatabaseBackup, FileDown, HeartPulse, Info, RefreshCw, Target } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { UpdateNotice } from '@/app/UpdateNotice';
 import { updateSettings } from '@/data/settings';
+import { useLive } from '@/data/live';
 import { usePlans, useSettings } from '@/data/stores';
+import { syncAvailable, wasSignedIn } from '@/data/sync/account';
+import { syncInfoStore, type SyncInfo } from '@/data/sync/state';
 import { relativeDayInText, dayKey } from '@/domain/dates';
 import { effortChoices, effortName } from '@/domain/effort';
 import { BARS, EXTRA_PLATES, PLATES, withUnits } from '@/domain/settings';
@@ -33,8 +36,15 @@ function NameField() {
   return <TextField label="Your name" value={name} onChange={change} maxLength={20} autoCapitalize="words" hint="Only used to say hi on Today. It stays on this phone." />;
 }
 
+const syncText = (info: SyncInfo | undefined): string => {
+  if (!wasSignedIn()) return 'Phone and laptop the same';
+  if (info?.trouble) return 'Waiting. Tap to see why';
+  return info?.lastSyncAt ? `Last synced ${relativeDayInText(dayKey(info.lastSyncAt))}` : 'Not started yet';
+};
+
 export function SettingsScreen() {
   const s = useSettings();
+  const sync = useLive(syncInfoStore);
   const plans = usePlans();
   const plates = [...new Set([...EXTRA_PLATES[s.units], ...PLATES[s.units]])].sort((a, b) => b - a);
 
@@ -43,6 +53,7 @@ export function SettingsScreen() {
       <UpdateNotice />
       <List>
         <Row to="/settings/backup" icon={<DatabaseBackup size={20} />} title="Backup" detail={s.lastBackupAt ? `Last one ${relativeDayInText(dayKey(s.lastBackupAt))}` : 'Not backed up yet'} />
+        {syncAvailable && <Row to="/settings/sync" icon={<RefreshCw size={20} />} title="Sync" detail={syncText(sync)} />}
         <Row to="/settings/import" icon={<FileDown size={20} />} title="Import from Strong or Hevy" />
         {shows(s, 'health') && <Row to="/health" icon={<HeartPulse size={20} />} title="Fitbit data" detail={s.lastHealthSyncAt ? `Last update ${relativeDayInText(dayKey(s.lastHealthSyncAt))}` : 'Not connected'} />}
         <Row to="/progress/goals" icon={<Target size={20} />} title="Goals per muscle" />

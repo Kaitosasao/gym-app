@@ -1,0 +1,4 @@
+# Only what the Supabase command line needs. The function checks for itself who
+# is asking, so it can also answer the browser's question that comes before.
+[functions.fitbit]
+verify_jwt = false

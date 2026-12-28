@@ -2,13 +2,18 @@ import '@/ui/tokens.css';
 import '@/ui/base.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { navigate } from '@/app/router';
 import { App } from '@/app/App';
 import { StartError } from '@/app/StartError';
 import { UpgradeScreen } from '@/app/UpgradeScreen';
 import { watchForUpdates } from '@/app/updates';
 import { followTextSize, watchKeyboard } from '@/app/viewport';
 import { askToKeepData, openData, watchConnection } from '@/data/boot';
+import { receiveAccountSignIn } from '@/data/sync/account';
+import { watchSync } from '@/data/sync/auto';
 import { oldData } from '@/data/upgrade';
+import { receiveKeptSignIn } from '@/features/health/keeper';
+import { autoSyncHealth } from '@/features/health/sync';
 import { receiveSignIn } from '@/features/health/signIn';
 
 const root = createRoot(document.getElementById('app') as HTMLElement);
@@ -16,8 +21,9 @@ const root = createRoot(document.getElementById('app') as HTMLElement);
 async function start(): Promise<void> {
   followTextSize();
   watchKeyboard();
-  // Google sends people back with its answer in the address. Take it out before anything else.
-  receiveSignIn();
+  // Signing in ends with an answer in the address. Take it out before anything else reads it.
+  if (receiveAccountSignIn()) navigate('/settings/sync', { replace: true });
+  else if (!receiveKeptSignIn()) receiveSignIn();
   watchForUpdates();
   await askForBackup();
   await openData();
@@ -27,6 +33,10 @@ async function start(): Promise<void> {
   }
   watchConnection();
   void askToKeepData();
+  watchSync();
+  const health = () => document.visibilityState === 'visible' && void autoSyncHealth();
+  document.addEventListener('visibilitychange', health);
+  health();
   root.render(
     <StrictMode>
       <App />

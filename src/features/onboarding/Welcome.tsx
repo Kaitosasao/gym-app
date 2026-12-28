@@ -6,6 +6,7 @@ import { setGoals } from '@/data/goals';
 import { addProgram } from '@/data/routines';
 import { updateSettings } from '@/data/settings';
 import { useRoutines, useSettings } from '@/data/stores';
+import { syncAvailable } from '@/data/sync/account';
 import { dayKey } from '@/domain/dates';
 import { GOAL_DEFAULTS } from '@/domain/defaults';
 import { makeGoal } from '@/domain/goals';
@@ -65,6 +66,10 @@ export function Welcome() {
     setBusy(false);
   };
 
+  const signIn = async () => {
+    navigate('/settings/sync', { replace: true });
+    await attempt('Couldn’t open that.', () => updateSettings({ onboardedAt: Date.now() }));
+  };
   const restore = async () => {
     navigate('/settings/backup', { replace: true });
     await attempt('Couldn’t open that.', () => updateSettings({ onboardedAt: Date.now() }));
@@ -107,6 +112,11 @@ export function Welcome() {
               I have a backup or a Strong file
             </Button>
           )}
+          {step === 'hello' && syncAvailable && (
+            <Button variant="quiet" full disabled={!agreed} onClick={() => void signIn()}>
+              My data is in my account
+            </Button>
+          )}
         </div>
       }
     >
@@ -124,7 +134,7 @@ export function Welcome() {
               <b>Know what’s next.</b> The app suggests a weight and always says why.
             </li>
             <li>
-              <b>Yours only.</b> No account, no server, no ads. Everything stays on this phone.
+              <b>Yours only.</b> No ads, no tracking. Everything stays on this phone{syncAvailable ? ', unless you turn on syncing yourself' : ''}.
             </li>
           </ul>
           <div className={styles.small}>{DISCLAIMER}</div>

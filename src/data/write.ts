@@ -14,6 +14,14 @@ export interface Stamped {
   deletedAt?: Timestamp | null;
 }
 
+const listeners = new Set<() => void>();
+/** Called after every change the user makes, not for what comes in from another device. */
+export function onChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+const changed = (): void => listeners.forEach((l) => l());
+
 const keyPath = (table: Table): string => table.schema.primKey.keyPath as string;
 
 export const isDeleted = (row: object | undefined): boolean =>
@@ -47,6 +55,7 @@ export async function putAll<T extends object>(table: Table<T, string>, rows: re
     return { ...rest, updatedAt: nextStamp(before[i] as object | undefined) } as unknown as T;
   });
   await table.bulkPut(stamped);
+  changed();
   return stamped;
 }
 
@@ -61,6 +70,7 @@ export async function removeAll<T extends object>(table: Table<T, string>, ids: 
     return [{ [path]: ids[i], updatedAt: at, deletedAt: at } as unknown as T];
   });
   await table.bulkPut(marks);
+  changed();
 }
 
 export const remove = <T extends object>(table: Table<T, string>, id: string): Promise<void> => removeAll(table, [id]);
