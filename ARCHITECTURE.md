@@ -9,7 +9,7 @@ The product spec is `GYM_APP_SPEC.md` (written for a native app; Apple Watch, He
 ```
 npm run dev         start it locally
 npm run check       types, lint and tests: all three must pass
-npm run build       writes the finished app to docs, which GitHub Pages publishes
+npm run build       writes the finished app to dist, which Cloudflare publishes from main
 ```
 
 While developing, `window.dev` in the browser console has helpers: `await dev.seed({ months: 24, rehab: true })` fills the app with made-up data and `await dev.clear()` wipes it. Reload afterwards.
@@ -69,4 +69,4 @@ While developing, `window.dev` in the browser console has helpers: `await dev.se
 - **A screen:** add it to the `routes.tsx` of its feature. Put fixed paths before ones with `:params`. `bare: true` hides the tab bar.
 - **A setting:** add the field to `Settings` in `domain/types.ts` and its default in `domain/settings.ts`. Older data gets the default by itself.
 - **A table:** new `version()` in `data/db.ts`, add it to `TABLE_NAMES`, and it's part of the backup.
-- **A new app version:** `npm run build`, commit `docs`, push. Phones offer the update the next time the app is opened.
+- **A new app version:** push to `main`; Cloudflare builds and publishes it. Never touch `docs`: that's the old app. Phones offer the update the next time the app is opened.

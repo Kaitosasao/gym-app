@@ -2,6 +2,10 @@
 
 **A web app on the Home Screen, not an App Store app.** An installed iPhone app needs a paid Apple account or a new install every 7 days. A web app needs neither. The price: no Apple Health, no alerts while the phone is locked.
 
+**Hosted on Cloudflare, at its own address.** On GitHub Pages every site of one account shares the same storage in the browser, so another site there could reach the workouts. A `workers.dev` address belongs to this app alone. The old address keeps running the last version from `docs`, unchanged, as a safety copy.
+
+**Moving goes through a backup file.** A phone keeps data per address, so the new app starts empty. The file is counted before and after restoring, and the app says so if the numbers differ.
+
 **No server.** All data is in the browser's own database on the phone. So backups are up to the user, and the app reminds them.
 
 **Fitbit data straight from Google Health.** The user registers their own free Google client ID, because an app without a server can't keep a shared secret. Google gives access for about an hour per sign-in and no way to renew it, so getting data is a button and not automatic. The key never goes into a backup.

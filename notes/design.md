@@ -3,7 +3,7 @@
 Follow these when building; change them on purpose, not by accident.
 
 ## Whole app
-- Build goes to `/docs` (GitHub Pages: deploy from branch, folder /docs). Hash routing, relative addresses, one bundle, no analytics.
+- Build goes to `/dist` (Cloudflare Workers static assets). `/docs` is the old app on GitHub Pages and stays as it is. Hash routing, relative addresses, one bundle, no analytics.
 - No React providers: live stores in `src/data/stores.ts`. After a write the active workout store is set directly, so the screen never flashes.
 - Name "Knurl" is a working name in `src/config.ts`; not checked for trademarks. Name and icon are fixed on a phone at install time, so settle them before real use.
 - Look: chalk and graphite, colour only for meaning, plus real plate colours. Archivo condensed for numbers and titles. Today's hero is `WeekBarbell`: one plate per session this week.
@@ -31,7 +31,7 @@ Follow these when building; change them on purpose, not by accident.
 - Left/right symmetry is shown without pass or fail: "your clinician decides".
 
 ## Backup
-- JSON without photos by default, ZIP (fflate) with photos if chosen. Restore, CSV out, Strong and Hevy in (ask the unit, match names, preview, importing twice adds nothing). Delete all asks twice.
+- ZIP (fflate) with photos by default, JSON without. Restore, CSV out, Strong and Hevy in (ask the unit, match names, preview, importing twice adds nothing). Delete all asks twice.
 
 ## Must-haves from the spec that are easy to forget
 Notes per set and workout; routines in and out as JSON; 7 and 28 day health averages; recovery chart with "correlation isn't cause"; monthly report showing its source data; photos side by side and with an opacity slider; review reminder 7 days ahead; rehab summary to print or CSV including the history; the medical disclaimer (spec section 17) in the welcome steps and rehab.

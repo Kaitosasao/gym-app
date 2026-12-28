@@ -14,7 +14,7 @@ Research notes, when relevant: `notes/` has `ios-facts.md`, `evidence.md`, `impo
 ## Boundaries
 - Only create or edit files in the folders your task names. Other agents are editing the rest right now. If something shared is missing or wrong (`src/ui`, `src/domain`, `src/data`, `src/app`), work around it in your own folder if you sensibly can, and list the change you'd like in your report. A new pure domain module or data module named in your task is fine.
 - Don't install packages, don't change package.json, and don't run git commands that change anything (no add, commit, stash, checkout, reset). Reading with git is fine.
-- Don't build into `docs`. If you need a production build, use `npx vite build --outDir <a folder in the scratchpad>`.
+- Never build into `docs`: it's the old published app. If you need a production build, use `npx vite build --outDir <a folder in the scratchpad>`.
 - The repository is public. Never write anything personal about the user into code, comments or sample text.
 - Don't ask the user anything. Pick the simplest option that satisfies the task, and mention the choice in your report.
 - Don't start other agents.

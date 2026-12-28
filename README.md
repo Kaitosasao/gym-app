@@ -4,12 +4,19 @@ A gym log for your own iPhone. No server, no account, no App Store, no cost. Eve
 
 ## Put it on your iPhone
 
-1. **Publish it (once).** On GitHub, open this repository, then **Settings → Pages**. At **Source** choose **Deploy from a branch**. Pick the branch **main** and the folder **/docs**, then press **Save**. On GitHub's free plan the repository has to be public for this. After a minute or two the page shows your address.
-2. **Open that address in Safari** on your iPhone.
-3. Tap **Share → Add to Home Screen → Add**. Do this before you log anything: Safari and the Home Screen app keep separate data.
-4. Open it from your Home Screen.
+1. Open the app's address in **Safari** on your iPhone. It ends in `workers.dev`; Cloudflare shows it after the first publish.
+2. Tap **Share → Add to Home Screen → Add**. Do this before you log anything: Safari and the Home Screen app keep separate data.
+3. Open it from your Home Screen.
 
 It works without internet after the first time you open it. The page itself is public, but it's an empty app: your workouts, photos and health data are never uploaded.
+
+### Coming from the old address
+
+The app used to live on GitHub Pages. That copy still works and is left exactly as it was. To move: finish any running workout there, make a backup **with photos switched on**, then choose **I have a backup** in the new app. Compare the number of workouts and photos in both. From then on, log only in the new app, and keep the old one as a safety copy.
+
+## Publish it (once)
+
+In Cloudflare: **Workers & Pages → Create application**, connect this repository, and use `npm run build` as build command and `npx wrangler deploy` as deploy command. The project name has to be `gym-app`, as in `wrangler.jsonc`. Every push to `main` then publishes by itself. Never change that name later: the data on a phone belongs to the address.
 
 ## Get your old workouts in
 
@@ -21,7 +28,7 @@ It works without internet after the first time you open it. The page itself is p
 
 ## Make backups
 
-There's no copy anywhere else. If you delete the app or lose the phone, the data is gone. **Settings → Backup** saves one file with everything; keep it in iCloud Drive. The app reminds you.
+There's no copy anywhere else. If you delete the app or lose the phone, the data is gone. **Settings → Backup** saves one file with everything, photos too; keep it in iCloud Drive. After a restore it shows how many workouts, sets and photos there are, so you can check that nothing is missing. The app reminds you.
 
 ## What it can't do
 
@@ -38,7 +45,7 @@ It doesn't replace a doctor or physiotherapist. The rehab part only keeps to the
 npm install
 npm run dev      # then, in the console: await dev.seed({ months: 6, rehab: true })
 npm run check    # types, lint, tests
-npm run build    # writes docs, which GitHub Pages publishes
+npm run build    # writes dist, which Cloudflare publishes
 ```
 
 `ARCHITECTURE.md` explains how the code is laid out, `DECISIONS.md` why things are the way they are.
