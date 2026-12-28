@@ -1,3 +1,4 @@
+import { NO_RULES, withinRules, type ExerciseRules } from './rehab';
 import type { ExerciseSession, Metric, SetValues, WorkoutEntry, WorkoutSet } from './types';
 import { sameWeight } from './units';
 
@@ -8,11 +9,13 @@ import { sameWeight } from './units';
  *  2. the plan,
  *  3. the same set last time,
  *  4. the set before it.
+ * Whatever they come from, they stay within the rehab plan and the user's own maximum.
  */
 export function ghostValues(
   entry: WorkoutEntry,
   index: number,
   previous: ExerciseSession | null,
+  rules: ExerciseRules = NO_RULES,
 ): SetValues {
   const set = entry.sets[index];
   if (!set) return { weightKg: null, reps: null, seconds: null, meters: null };
@@ -42,12 +45,14 @@ export function ghostValues(
       null
     );
   };
-  return {
+  const values = {
     weightKg: pick('weightKg'),
     reps: pick('reps'),
     seconds: pick('seconds'),
     meters: pick('meters'),
   };
+  // A warm-up is lighter anyway, but the same ceiling holds.
+  return rules === NO_RULES ? values : withinRules(values, rules);
 }
 
 export type ValueKey = keyof SetValues;

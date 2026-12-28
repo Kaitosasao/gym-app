@@ -92,6 +92,8 @@ export interface ExercisePrefs {
   restSec: number | null;
   incrementKg: number | null;
   barKg: number | null;
+  /** The user's own "never more than", in kg. Missing in older records. */
+  maxKg?: number | null;
   note: string;
   archived: boolean;
   favorite: boolean;
@@ -113,6 +115,8 @@ export interface Exercise extends LibraryExercise {
   restSec: number | null;
   incrementKg: number | null;
   barKg: number | null;
+  /** The user's own "never more than", in kg. */
+  maxKg: number | null;
   splitSides: boolean;
   note: string;
 }

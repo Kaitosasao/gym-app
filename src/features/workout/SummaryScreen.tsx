@@ -85,7 +85,7 @@ function Summary({ workout, workouts }: { workout: Workout; workouts: Workout[] 
   const fills = Object.fromEntries(
     muscles.map((m): [string, MuscleFill] => [m.muscle, m.direct > 0 ? 'direct' : 'helper']),
   );
-  const load = workoutVolumeLoad(workout);
+  const load = workoutVolumeLoad(workout, exercises);
   const rehab = workout.entries.some((e) => rulesForExercise(exerciseOr(exercises, e.exerciseId), plans) !== NO_RULES);
 
   const save = async () => {

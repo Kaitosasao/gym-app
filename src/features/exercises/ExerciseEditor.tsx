@@ -30,6 +30,7 @@ const BLANK: Exercise = {
   restSec: null,
   incrementKg: null,
   barKg: null,
+  maxKg: null,
   splitSides: false,
   note: '',
 };

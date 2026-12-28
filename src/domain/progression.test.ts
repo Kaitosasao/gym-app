@@ -58,7 +58,7 @@ describe('increments', () => {
   it('depends on body part, equipment and units', () => {
     expect(incrementFor(BENCH, 'metric')).toBe(2.5);
     expect(incrementFor(SQUAT, 'metric')).toBe(5);
-    expect(incrementFor(CURL, 'metric')).toBe(2);
+    expect(incrementFor(CURL, 'metric')).toBe(1);
     expect(incrementFor(SQUAT, 'imperial')).toBeCloseTo(10 * KG_PER_LB);
     expect(incrementFor(exercise({ incrementKg: 1.25 }), 'metric')).toBe(1.25);
   });
@@ -183,12 +183,9 @@ describe('linear', () => {
 });
 
 describe('bodyweight and time', () => {
-  it('goes past the top of the range when there is no weight to add', () => {
+  it('adds weight above the top of the range, instead of ever more reps', () => {
     const s = suggest({ exercise: PULLUP, history: history('pullup', sets(null, [12, 12, 12])) });
-    expect(s).toMatchObject({ kind: 'addReps', weightKg: null, reps: 13 });
-    expect(plannedSets(s, target(), history('pullup', sets(null, [12, 12, 12]))[0] ?? null).map((p) => p.reps)).toEqual([
-      13, 12, 12,
-    ]);
+    expect(s).toMatchObject({ kind: 'addWeight', weightKg: 2.5, reps: 8 });
   });
 
   it('takes assistance off an assisted pull-up', () => {
@@ -215,8 +212,8 @@ describe('left and right apart', () => {
     ]);
     const left = suggest({ exercise: LEG_EXT, history: h, side: 'left' });
     const right = suggest({ exercise: LEG_EXT, history: h, side: 'right' });
-    expect(left).toMatchObject({ kind: 'addWeight', weightKg: 15 });
-    expect(right).toMatchObject({ kind: 'addWeight', weightKg: 35 });
+    expect(left).toMatchObject({ kind: 'addWeight', weightKg: 12.5 });
+    expect(right).toMatchObject({ kind: 'addWeight', weightKg: 32.5 });
   });
 });
 

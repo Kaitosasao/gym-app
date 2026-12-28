@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entry, set, workout } from '../../tests/fixtures';
+import { BENCH, entry, set, workout } from '../../tests/fixtures';
 import { personalBests, recordsBroken, recordsInSession } from './records';
 import { sessionsFor, sessionsForSide, volumeLoad, fullSets, mainWeight } from './sessions';
 import { bestOneRepMax, estimateOneRepMax, expectedReps, oneRepMaxSeries, topSet } from './strength';
@@ -126,7 +126,7 @@ describe('sessions', () => {
   });
 
   it('adds up volume without warm-ups or assistance', () => {
-    expect(volumeLoad([set(20, 10, { kind: 'warmup' }), set(60, 10), set(-20, 8), set(null, 12)])).toBe(600);
+    expect(volumeLoad([set(20, 10, { kind: 'warmup' }), set(60, 10), set(-20, 8), set(null, 12)], BENCH)).toBe(600);
   });
 
   it('counts a left and right pair as one set', () => {

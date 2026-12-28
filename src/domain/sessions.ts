@@ -1,12 +1,15 @@
 import type {
   ExerciseSession,
   Id,
+  LibraryExercise,
   SetValues,
   Side,
   Workout,
   WorkoutEntry,
   WorkoutSet,
 } from './types';
+import { loadFactor } from './load';
+import { missingExercise } from './exercises';
 import { sameWeight } from './units';
 
 export const isDone = (s: WorkoutSet): boolean => s.completedAt !== null;
@@ -80,18 +83,29 @@ export function sessionsForSide(
     .filter((s) => s.sets.length > 0);
 }
 
-/** Weight times reps, summed over finished sets that aren't warm-ups. */
-export function volumeLoad(sets: readonly WorkoutSet[]): number {
+/**
+ * Weight times reps, summed over finished sets that aren't warm-ups. Both sides
+ * and both dumbbells count, however the set was logged.
+ */
+export function volumeLoad(
+  sets: readonly WorkoutSet[],
+  exercise: Pick<LibraryExercise, 'id' | 'equipment' | 'unilateral'>,
+): number {
   let total = 0;
   for (const s of sets) {
     if (!isDone(s) || s.kind === 'warmup') continue;
-    if (s.weightKg !== null && s.weightKg > 0 && s.reps !== null) total += s.weightKg * s.reps;
+    if (s.weightKg !== null && s.weightKg > 0 && s.reps !== null) {
+      total += s.weightKg * s.reps * loadFactor(exercise, s.side);
+    }
   }
   return total;
 }
 
-export function workoutVolumeLoad(workout: Workout): number {
-  return workout.entries.reduce((sum, e) => sum + volumeLoad(e.sets), 0);
+export function workoutVolumeLoad(workout: Workout, exercises: ReadonlyMap<Id, LibraryExercise>): number {
+  return workout.entries.reduce(
+    (sum, e) => sum + volumeLoad(e.sets, exercises.get(e.exerciseId) ?? missingExercise(e.exerciseId)),
+    0,
+  );
 }
 
 /**

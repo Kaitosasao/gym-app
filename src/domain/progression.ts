@@ -8,8 +8,9 @@ import {
 } from './defaults';
 import { daysBetween, formatDay } from './dates';
 import { averageRpe, effortText } from './effort';
-import { mainRegion } from './muscles';
-import { loadCeiling, NO_RULES, type ExerciseRules } from './rehab';
+import { mainMuscle, mainRegion } from './muscles';
+import { closestLoad } from './plates';
+import { ceilingText, loadCeiling, NO_RULES, withinRules, type ExerciseRules } from './rehab';
 import { countsForProgress, fullSets, mainWeight, sessionsForSide } from './sessions';
 import { estimateOneRepMax, expectedReps } from './strength';
 import type {
@@ -47,6 +48,8 @@ export interface ProgressionInput {
   units: Units;
   effortScale: EffortScale;
   rules?: ExerciseRules;
+  /** The bar (null if there is none) and plates to load it with. Left out: nothing is rounded. */
+  load?: { barKg: number | null; platesKg: readonly number[] };
   /** Work it out for one side only, when left and right are logged apart. */
   side?: Side | null;
 }
@@ -55,12 +58,44 @@ export interface ProgressionInput {
 export function incrementFor(exercise: Exercise, units: Units): number {
   if (exercise.incrementKg !== null) return exercise.incrementKg;
   const legs = mainRegion(exercise.muscles) === 'lower';
+  const hand = exercise.equipment === 'dumbbell' || exercise.equipment === 'kettlebell';
+  // Small exercises such as raises, curls and extensions: a normal step is a big jump there.
+  // Calves are the exception: one joint, but strong.
+  const small = !exercise.compound && exercise.equipment !== 'bodyweight' && mainMuscle(exercise.muscles) !== 'calves';
   if (units === 'imperial') {
-    if (exercise.equipment === 'dumbbell' || exercise.equipment === 'kettlebell') return 5 * KG_PER_LB;
-    return (legs ? 10 : 5) * KG_PER_LB;
+    if (hand) return (small ? 2.5 : 5) * KG_PER_LB;
+    if (small) return (exercise.equipment === 'cable' ? 2.5 : 5) * KG_PER_LB;
+    return (legs && exercise.equipment !== 'bodyweight' ? 10 : 5) * KG_PER_LB;
   }
-  if (exercise.equipment === 'dumbbell' || exercise.equipment === 'kettlebell') return 2;
+  if (hand) return small ? 1 : 2;
+  if (small) return exercise.equipment === 'cable' ? 1.25 : 2.5;
   return legs && exercise.equipment !== 'bodyweight' ? 5 : 2.5;
+}
+
+/** Weights that exist without a bar: quarter kilos or half pounds. */
+function isRealWeight(kg: number, units: Units): boolean {
+  const grid = units === 'metric' ? 0.25 : KG_PER_LB / 2;
+  return Math.abs(kg - Math.round(kg / grid) * grid) < 0.01;
+}
+
+/**
+ * The closest weight you can really put on. With a bar that depends on the
+ * plates. Without one, only odd weights change: 42.5 kg becomes 95 lb after
+ * switching units, but a machine that goes to 38.5 kg keeps it. Null when
+ * nothing fits in that direction.
+ */
+function fitWeight(
+  kg: number,
+  units: Units,
+  load: ProgressionInput['load'],
+  direction: 'down' | 'nearest' | 'up',
+): number | null {
+  if (!load) return kg;
+  if (load.barKg !== null) return load.platesKg.length > 0 ? closestLoad(kg, load.barKg, load.platesKg, direction) : Math.max(kg, load.barKg);
+  if (isRealWeight(kg, units)) return kg;
+  const step = units === 'metric' ? 2.5 : 5 * KG_PER_LB;
+  const round = { down: Math.floor, nearest: Math.round, up: Math.ceil }[direction];
+  return round(kg / step + (direction === 'down' ? 1e-6 : direction === 'up' ? -1e-6 : 0)) * step;
 }
 
 /** Whole steps down that land 5 to 10% lower, but always at least one step. */
@@ -134,7 +169,9 @@ export function suggestNext(input: ProgressionInput): Suggestion {
     seconds: values.seconds ?? null,
     basedOnDay: last?.session.day ?? null,
   });
-  const w = (kg: number) => formatWeight(kg, units, true);
+  /** "60 kg", or "20 kg of help" on an assisted exercise. */
+  const w = (kg: number) => (kg < 0 ? `${formatWeight(-kg, units, true)} of help` : formatWeight(kg, units, true));
+  const fit = (kg: number, direction: 'down' | 'nearest' | 'up') => fitWeight(kg, units, input.load, direction);
   const when = last ? formatDay(last.session.day, 'medium') : '';
 
   if (rules.blocked !== null) return make('blocked', rules.blocked);
@@ -148,33 +185,49 @@ export function suggestNext(input: ProgressionInput): Suggestion {
         : p.repMax !== null
           ? `${p.sets} × ${p.repMin !== null && p.repMin !== p.repMax ? `${p.repMin}–` : ''}${p.repMax}`
           : `${p.sets} sets`;
+    const doseLoad = load === null ? null : fit(load, 'down');
     const at = p.loadKg !== null ? ` at ${w(p.loadKg)}` : '';
     const open =
       p.loadKg === null && load !== null
         ? ` No weight in the plan, so this repeats your last one. Ask before going heavier.`
         : '';
-    return make('prescribed', `From your rehab plan: ${dose}${at}.${open}`, {
-      weightKg: load,
-      reps: p.repMax,
+    const loadable =
+      load === null || (doseLoad !== null && sameWeight(doseLoad, load))
+        ? ''
+        : doseLoad === null
+          ? ` That’s lighter than the empty bar (${w(input.load?.barKg ?? 0)}). Pick a lighter bar.`
+          : ` ${w(doseLoad)} is the closest you can load without going over.`;
+    return make('prescribed', `From your rehab plan: ${dose}${at}.${open}${loadable}`, {
+      weightKg: doseLoad,
+      reps: withinRules({ weightKg: null, reps: p.repMax, seconds: null, meters: null }, rules).reps,
       seconds: p.seconds,
     });
   }
 
   const ceiling = loadCeiling(rules);
-  /** Never suggest more than the rehab plan allows. */
+  const limitText = ceilingText(rules, units);
+  /** Never suggest more than is allowed, or a weight that can't be loaded. */
   const capped = (s: Suggestion): Suggestion => {
-    if (ceiling !== null && s.weightKg !== null && heavier(s.weightKg, ceiling)) {
+    const reps = s.reps !== null && rules.maxReps !== null ? Math.min(s.reps, rules.maxReps) : s.reps;
+    if (s.weightKg === null) return { ...s, reps };
+    const allowed = ceiling === null ? null : fit(ceiling, 'down');
+    if (ceiling !== null && allowed === null) {
+      const bar = input.load?.barKg ?? 0;
       return {
         ...s,
         kind: 'capped',
-        weightKg: ceiling,
-        reason: `Your rehab plan limits this to ${w(ceiling)}, so stay there.`,
+        weightKg: null,
+        reps,
+        reason: `${limitText}, and that’s lighter than the empty bar (${w(bar)}). Pick another exercise or a lighter bar.`,
       };
     }
-    if (rules.maxReps !== null && s.reps !== null && s.reps > rules.maxReps) {
-      return { ...s, reps: rules.maxReps };
+    if (ceiling !== null && heavier(s.weightKg, ceiling)) {
+      return { ...s, kind: 'capped', weightKg: allowed, reps, reason: `${limitText}, so stay there.` };
     }
-    return s;
+    const near = fit(s.weightKg, rules.holdLoad ? 'down' : 'nearest') ?? fit(s.weightKg, 'nearest');
+    const weightKg = near !== null && allowed !== null && heavier(near, allowed) ? allowed : near;
+    const moved = weightKg !== null && !sameWeight(weightKg, s.weightKg);
+    return { ...s, weightKg, reps, reason: moved ? `${s.reason} ${w(weightKg)} is the closest you can load.` : s.reason };
   };
 
   if (exercise.metric === 'cardio') {
@@ -186,6 +239,12 @@ export function suggestNext(input: ProgressionInput): Suggestion {
   if (exercise.metric === 'time') return capped(suggestTime(last, target, make, when));
 
   const goalReps = target.repMax ?? target.repMin;
+  if (!last && ceiling !== null) {
+    const start = input.history.length > 0 ? ceiling : null;
+    return capped(
+      make('capped', `${limitText}. Start at a weight that feels easy, and don’t go over it.`, { weightKg: start, reps: goalReps }),
+    );
+  }
   if (!last) {
     const ask =
       exercise.metric === 'reps'
@@ -216,17 +275,29 @@ export function suggestNext(input: ProgressionInput): Suggestion {
 
   const step = incrementFor(exercise, units);
   const weighted = last.weight !== null && (exercise.metric === 'weightReps' || last.weight !== 0);
+  const assisted = weighted && (last.weight as number) < 0;
+  /** What to go back to: a lighter weight, or more help. */
+  const easier = () => {
+    const from = last.weight as number;
+    if (assisted) return fit(from - step, 'down') ?? from - step;
+    const lower = lighterWeight(from, step);
+    return fit(lower, 'down') ?? fit(lower, 'up') ?? lower;
+  };
+  const atTheBar = (kg: number) => !heavier(last.weight as number, kg);
 
   const away = daysBetween(last.session.day, today);
-  if (away > LAYOFF_DAYS && weighted && (last.weight as number) > 0) {
-    const lighter = lighterWeight(last.weight as number, step);
-    return capped(
-      make(
-        'reduce',
-        `It's been ${Math.floor(away / 7)} weeks. Start lighter than your last ${w(last.weight as number)} and build back up.`,
-        { weightKg: lighter, reps: goalReps },
-      ),
-    );
+  if (away > LAYOFF_DAYS && last.weight !== 0) {
+    const weeks = `It's been ${Math.floor(away / 7)} weeks.`;
+    if (!weighted) {
+      return capped(
+        make('reduce', `${weeks} Do fewer reps than your last ${list(lastReps)} and build back up.`, {
+          reps: fewerReps(last.lowestReps),
+        }),
+      );
+    }
+    const lighter = easier();
+    const how = assisted ? `Take more help than your last ${w(last.weight as number)}` : `Start lighter than your last ${w(last.weight as number)}`;
+    return capped(make('reduce', `${weeks} ${how} and build back up.`, { weightKg: lighter, reps: goalReps }));
   }
 
   const enoughSets = last.setCount >= target.sets;
@@ -237,17 +308,21 @@ export function suggestNext(input: ProgressionInput): Suggestion {
 
   if (allReps && enoughSets && !tooHard) {
     if (!weighted) {
+      const extra = fit(step, 'up') ?? step;
       return capped(
-        make('addReps', `You did ${did} last time (${when}). Add a rep, or a little weight.`, {
-          weightKg: last.weight,
-          reps: last.lowestReps + 1,
-        }),
+        make(
+          'addWeight',
+          `You did ${did} last time (${when}), the top of your range. Add ${w(extra)} and start again at ${target.repMin ?? goalReps} reps. No way to add weight? Dismiss this and do them slower.`,
+          { weightKg: extra, reps: target.repMin ?? goalReps },
+        ),
       );
     }
-    const next = (last.weight as number) + step;
+    const wanted = (last.weight as number) + step;
+    const next = fit(wanted, 'up') ?? wanted;
     const reps = method === 'linear' ? goalReps : repsAtNewWeight(last, next, target, goalReps);
+    const aim = next === 0 ? 'Try it without help' : `Try ${w(next)}`;
     return capped(
-      make('addWeight', `You did ${did} last time (${when})${effort}. Try ${w(next)}.`, {
+      make('addWeight', `You did ${did} last time (${when})${effort}. ${aim}.`, {
         weightKg: next,
         reps,
       }),
@@ -258,10 +333,40 @@ export function suggestNext(input: ProgressionInput): Suggestion {
   const same = summaries.slice(0, STALL_SESSIONS).filter((s) => sameLoad(s, last));
   const hasRun = same.length === STALL_SESSIONS;
 
+  // Bodyweight and assisted work: twice under the bottom of the range is too hard.
+  const floor = method === 'linear' ? goalReps : (target.repMin ?? goalReps);
+  const tooFew = (s: Summary) => s.lowestReps < floor;
+  if ((!weighted || assisted) && second && sameLoad(last, second) && tooFew(last) && tooFew(second)) {
+    if (assisted) {
+      const help = easier();
+      return capped(
+        make('reduce', `You stayed under ${floor} reps with ${w(last.weight as number)} two sessions in a row. Take ${w(help)} and work back down.`, {
+          weightKg: help,
+          reps: goalReps,
+        }),
+      );
+    }
+    const fewer = Math.max(1, last.lowestReps);
+    return capped(
+      make('reduce', `You stayed under ${floor} reps two sessions in a row. Aim for ${fewer} on every set with good form, then build up.`, {
+        weightKg: last.weight,
+        reps: fewer,
+      }),
+    );
+  }
+
   if (weighted && (last.weight as number) > 0) {
     const missed = (s: Summary) => s.lowestReps < goalReps;
     if (method === 'linear' && second && sameLoad(last, second) && missed(last) && missed(second)) {
-      const lighter = lighterWeight(last.weight as number, step);
+      const lighter = easier();
+      if (atTheBar(lighter)) {
+        return capped(
+          make('repeat', `You've missed reps at ${w(last.weight as number)} twice, and the bar doesn’t get lighter. Aim for fewer reps, or pick an easier exercise.`, {
+            weightKg: last.weight,
+            reps: Math.max(1, last.lowestReps),
+          }),
+        );
+      }
       return capped(
         make(
           'reduce',
@@ -279,8 +384,8 @@ export function suggestNext(input: ProgressionInput): Suggestion {
         const newer = same[i - 1] as Summary;
         return s.rpe !== null && newer.rpe !== null && newer.rpe > s.rpe && newer.totalReps <= s.totalReps;
       });
-    if (stalled || harder) {
-      const lighter = lighterWeight(last.weight as number, step);
+    const lighter = easier();
+    if ((stalled || harder) && !atTheBar(lighter)) {
       const why = harder
         ? `${w(last.weight as number)} has felt harder three sessions in a row`
         : `No progress at ${w(last.weight as number)} in three sessions`;
@@ -344,6 +449,9 @@ function suggestTime(
   });
 }
 
+/** About a fifth fewer, and at least one fewer where there is one. */
+const fewerReps = (reps: number): number => Math.max(1, Math.min(reps - 1, Math.ceil(reps * 0.8)));
+
 /** After adding weight you'll get fewer reps. Estimate how many, within the range. */
 function repsAtNewWeight(last: Summary, nextKg: number, target: SetTarget, top: number): number {
   const best = Math.max(
@@ -367,7 +475,6 @@ export function plannedSets(
 ): SetValues[] {
   const lastWorking = (lastSession?.sets ?? []).filter(countsForProgress);
   const top = target.repMax;
-  // Bodyweight work can go past the top of the range: there's no plate to add.
   const pastTop = top !== null && suggestion.reps !== null && suggestion.reps > top;
   let bonusGiven = false;
 

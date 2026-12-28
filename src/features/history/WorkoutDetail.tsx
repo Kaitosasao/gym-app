@@ -44,7 +44,7 @@ function Detail({ workout, workouts }: { workout: Workout; workouts: Workout[] }
       ),
     [workout, workouts, exercises],
   );
-  const load = workoutVolumeLoad(workout);
+  const load = workoutVolumeLoad(workout, exercises);
 
   const remove = async () => {
     if (!(await confirm({ title: `Delete ${workout.name}?`, body: `From ${formatDay(workout.day, 'long')}.`, action: 'Delete workout', danger: true }))) return;

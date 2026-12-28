@@ -85,12 +85,12 @@ const REAL_CHANGE = 1.5;
 /** A lift needs this many sessions in the month before "not moving" means anything. */
 const MIN_SESSIONS = 3;
 
-function totals(workouts: readonly Workout[]): MonthTotals {
+function totals(workouts: readonly Workout[], exercises: ReadonlyMap<Id, Exercise>): MonthTotals {
   return {
     workouts: workouts.length,
     minutes: Math.round(workouts.reduce((n, w) => n + workoutMinutes(w), 0)),
     sets: workouts.reduce((n, w) => n + countDoneSets(w), 0),
-    loadKg: workouts.reduce((n, w) => n + workoutVolumeLoad(w), 0),
+    loadKg: workouts.reduce((n, w) => n + workoutVolumeLoad(w, exercises), 0),
   };
 }
 
@@ -199,8 +199,8 @@ export function monthReport(input: ReportInput): MonthReport {
   }
 
   return {
-    totals: totals(during),
-    before: totals(workoutsBetween(input.workouts, prevFirst, prevLast)),
+    totals: totals(during, input.exercises),
+    before: totals(workoutsBetween(input.workouts, prevFirst, prevLast), input.exercises),
     partial, improved, held, dropped, muscles, suggestions,
   };
 }

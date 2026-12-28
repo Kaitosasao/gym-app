@@ -39,6 +39,7 @@ export function exercise(over: Partial<Exercise> = {}): Exercise {
     restSec: null,
     incrementKg: null,
     barKg: null,
+    maxKg: null,
     splitSides: false,
     note: '',
     ...over,

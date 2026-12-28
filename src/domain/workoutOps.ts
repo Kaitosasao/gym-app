@@ -1,9 +1,10 @@
 import { NEW_ITEM } from './defaults';
-import { dayKey } from './dates';
+import { addDays, dayKey, daysBetween, timeInputValue, timestampAt } from './dates';
 import { goalForExercise } from './goals';
 import { newId } from './ids';
 import { plannedSets, suggestNext } from './progression';
-import { limitWarnings, loadCeiling, rulesForExercise, type ExerciseRules } from './rehab';
+import { barWeight } from './exercises';
+import { limitWarnings, loadCeiling, rulesForExercise, withinRules, type ExerciseRules } from './rehab';
 import { countsForProgress, isDone, mainWeight, sessionsFor, sessionsForSide } from './sessions';
 import type {
   DayKey,
@@ -66,8 +67,25 @@ export function newSet(
   };
 }
 
-/** Sets, reps and load to aim for: rehab plan first, then the routine, then the goal. */
+/** What to aim for, never past a limit on reps or sets. */
 export function targetFor(
+  exercise: Exercise,
+  item: RoutineItem | null,
+  ctx: TrainingContext,
+  rules: ExerciseRules,
+): SetTarget {
+  const t = wishedTarget(exercise, item, ctx, rules);
+  const reps = (n: number | null) => (n !== null && rules.maxReps !== null ? Math.min(n, rules.maxReps) : n);
+  return {
+    ...t,
+    sets: rules.maxSets === null ? t.sets : Math.max(1, Math.min(t.sets, rules.maxSets)),
+    repMin: reps(t.repMin),
+    repMax: reps(t.repMax),
+  };
+}
+
+/** Sets, reps and load: rehab plan first, then the routine, then the goal. */
+function wishedTarget(
   exercise: Exercise,
   item: RoutineItem | null,
   ctx: TrainingContext,
@@ -142,9 +160,10 @@ export function buildEntry(
       effortScale: ctx.settings.effortScale,
       rules,
       side,
+      load: { barKg: barWeight(exercise, ctx.settings), platesKg: ctx.settings.platesKg },
     });
     suggestions.push({ ...suggestion, side, status: 'open' });
-    return plannedSets(suggestion, target, sessionsForSide(history, side)[0] ?? null);
+    return plannedSets(suggestion, target, sessionsForSide(history, side)[0] ?? null).map((v) => withinRules(v, rules));
   });
 
   const sets: WorkoutSet[] = [];
@@ -204,6 +223,21 @@ export function startWorkout(
     },
     now,
   );
+}
+
+/**
+ * Move a past workout to another day or start time. The clock is read in
+ * today's time zone, which after travelling can be another day than the one
+ * the workout was done on. So a new time moves it by the difference only.
+ */
+export function movedTo(
+  workout: Pick<Workout, 'day' | 'startedAt'>,
+  day: DayKey,
+  time: string,
+): { day: DayKey; startedAt: Timestamp } {
+  const shownOn = dayKey(workout.startedAt);
+  if (day === workout.day && time === timeInputValue(workout.startedAt)) return { day, startedAt: workout.startedAt };
+  return { day, startedAt: timestampAt(addDays(shownOn, daysBetween(workout.day, day)), time) };
 }
 
 /** Change one entry. Leaves the workout alone if the entry is gone. */

@@ -45,6 +45,8 @@ export interface ExerciseRules {
   /** Reason the exercise is off limits, or null if it's allowed. */
   blocked: string | null;
   maxLoadKg: number | null;
+  /** The user's own "never more than" for this exercise. Not from a clinician. */
+  ownMaxKg: number | null;
   maxReps: number | null;
   maxSets: number | null;
   maxRangeDeg: number | null;
@@ -65,6 +67,7 @@ export interface ExerciseRules {
 export const NO_RULES: ExerciseRules = Object.freeze({
   blocked: null,
   maxLoadKg: null,
+  ownMaxKg: null,
   maxReps: null,
   maxSets: null,
   maxRangeDeg: null,
@@ -79,15 +82,15 @@ const tighter = (a: number | null, b: number | null): number | null =>
   a === null ? b : b === null ? a : Math.min(a, b);
 
 /**
- * What the active rehab plans say about one exercise. Limits aimed at a muscle
+ * What the active rehab plans and the user's own maximum say about one exercise. Limits aimed at a muscle
  * apply to exercises that train it directly; if it only helps out, the user
  * gets a caution instead, because the app can't judge that for them.
  */
 export function rulesForExercise(
-  exercise: LibraryExercise,
+  exercise: LibraryExercise & { maxKg?: number | null },
   plans: readonly RehabPlan[],
 ): ExerciseRules {
-  const rules: ExerciseRules = { ...NO_RULES, notes: [], cautions: [] };
+  const rules: ExerciseRules = { ...NO_RULES, notes: [], cautions: [], ownMaxKg: exercise.maxKg ?? null };
   let related = false;
 
   for (const plan of plans) {
@@ -142,6 +145,13 @@ export function rulesForExercise(
       relatedHere = true;
       if (!phase.selfProgress || phase.approvedOn === null) rules.holdLoad = true;
     }
+    for (const m of plan.muscles) {
+      if (!helpers.has(m)) continue;
+      relatedHere = true;
+      rules.cautions.push(
+        `Also works your ${MUSCLE_NAMES[m].toLowerCase()}, which your rehab plan covers. Check with your clinician before going heavier.`,
+      );
+    }
     if (relatedHere) {
       related = true;
       rules.painStop = tighter(rules.painStop, phase.painStop);
@@ -149,7 +159,19 @@ export function rulesForExercise(
   }
   rules.cautions = [...new Set(rules.cautions)];
   rules.notes = [...new Set(rules.notes)];
-  return related ? rules : NO_RULES;
+  return related || rules.ownMaxKg !== null ? rules : NO_RULES;
+}
+
+/** Limits for everything, not for one exercise or muscle. They show at the top of a workout. */
+export function generalLimits(plans: readonly RehabPlan[], units: Units): string[] {
+  const out = plans.flatMap((plan) => {
+    if (plan.status !== 'active') return [];
+    return (currentPhase(plan)?.limits ?? [])
+      .filter((l) => l.exerciseId === null && l.muscle === null)
+      .map((l) => describeLimit(l, () => '', units))
+      .filter(Boolean);
+  });
+  return [...new Set(out)];
 }
 
 /**
@@ -173,6 +195,9 @@ export function limitWarnings(
       out.push(`${weight(set.weightKg)} is more than the ${weight(load)} your plan prescribes.`);
     }
   }
+  if (set.weightKg !== null && rules.ownMaxKg !== null && heavier(set.weightKg, rules.ownMaxKg)) {
+    out.push(`${weight(set.weightKg)} is over your own maximum of ${weight(rules.ownMaxKg)}.`);
+  }
   if (rules.maxReps !== null && set.reps !== null && set.reps > rules.maxReps) {
     out.push(`${set.reps} reps is over the limit of ${rules.maxReps} in your rehab plan.`);
   }
@@ -182,9 +207,30 @@ export function limitWarnings(
   return out;
 }
 
-/** The heaviest weight the plan allows for this exercise, if it names one. */
+/** The heaviest weight the plan or the user's own maximum allows, if there is one. */
 export function loadCeiling(rules: ExerciseRules): number | null {
-  return tighter(rules.maxLoadKg, rules.prescription?.loadKg ?? null);
+  return tighter(tighter(rules.maxLoadKg, rules.prescription?.loadKg ?? null), rules.ownMaxKg);
+}
+
+/** Where the lowest weight limit comes from: "Your rehab plan limits this to 40 kg". */
+export function ceilingText(rules: ExerciseRules, units: Units): string {
+  const ceiling = loadCeiling(rules);
+  if (ceiling === null) return '';
+  const own = rules.ownMaxKg !== null && !heavier(rules.ownMaxKg, ceiling);
+  const kg = formatWeight(ceiling, units, true);
+  return own ? `Your own maximum for this is ${kg}` : `Your rehab plan limits this to ${kg}`;
+}
+
+/** Brings numbers that are filled in for the user down to what's allowed. */
+export function withinRules(values: SetValues, rules: ExerciseRules): SetValues {
+  if (rules.blocked !== null) return { weightKg: null, reps: null, seconds: null, meters: null };
+  const ceiling = loadCeiling(rules);
+  const { weightKg, reps } = values;
+  return {
+    ...values,
+    weightKg: weightKg !== null && ceiling !== null && heavier(weightKg, ceiling) ? ceiling : weightKg,
+    reps: reps !== null && rules.maxReps !== null ? Math.min(reps, rules.maxReps) : reps,
+  };
 }
 
 /** Would this change let the user do more than before? Then it needs a yes from the clinician. */

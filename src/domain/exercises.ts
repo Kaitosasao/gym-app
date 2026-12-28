@@ -9,6 +9,7 @@ export function defaultPrefs(exerciseId: Id): ExercisePrefs {
     restSec: null,
     incrementKg: null,
     barKg: null,
+    maxKg: null,
     note: '',
     archived: false,
     favorite: false,
@@ -44,6 +45,7 @@ export function mergeExercises(
       restSec: p.restSec,
       incrementKg: p.incrementKg,
       barKg: p.barKg,
+      maxKg: p.maxKg ?? null,
       splitSides: p.splitSides,
       note: p.note,
     });
@@ -71,6 +73,7 @@ export function missingExercise(id: Id): Exercise {
     aliases: [],
     cue: '',
     custom: true,
+    maxKg: null,
     archived: true,
   } satisfies Exercise & ExercisePrefs;
 }

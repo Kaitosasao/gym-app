@@ -196,7 +196,7 @@ const RANGES = [
   { value: 'all', label: 'All time' },
 ];
 
-function valueOf(measure: Measure, s: ExerciseSession): number | null {
+function valueOf(measure: Measure, s: ExerciseSession, exercise: Exercise): number | null {
   const work = s.sets.filter((x) => x.kind !== 'warmup');
   const most = (pick: (x: (typeof work)[number]) => number | null) => {
     const v = work.map(pick).filter((n): n is number => n !== null && n > 0);
@@ -206,7 +206,7 @@ function valueOf(measure: Measure, s: ExerciseSession): number | null {
     case 'max':
       return bestOneRepMax(work)?.value ?? null;
     case 'load':
-      return volumeLoad(work) || null;
+      return volumeLoad(work, exercise) || null;
     case 'weight':
       return most((x) => x.weightKg);
     case 'reps':
@@ -220,7 +220,7 @@ function valueOf(measure: Measure, s: ExerciseSession): number | null {
 
 function Trend({ exercise, sessions, units }: { exercise: Exercise; sessions: ExerciseSession[]; units: Units }) {
   const today = useToday();
-  const measures = MEASURES[exercise.metric].filter((m) => sessions.some((s) => valueOf(m, s) !== null));
+  const measures = MEASURES[exercise.metric].filter((m) => sessions.some((s) => valueOf(m, s, exercise) !== null));
   const [chosen, setMeasure] = useState<Measure>(measures[0] ?? 'weight');
   const [range, setRange] = useState('365');
   const measure = measures.includes(chosen) ? chosen : measures[0];
@@ -231,7 +231,7 @@ function Trend({ exercise, sessions, units }: { exercise: Exercise; sessions: Ex
     list
       .filter((s) => s.day >= from)
       .flatMap((s) => {
-        const value = valueOf(measure, s);
+        const value = valueOf(measure, s, exercise);
         return value === null ? [] : [{ day: s.day, value, detail: describeSets(s.sets, exercise.metric, units) }];
       })
       .reverse();

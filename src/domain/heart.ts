@@ -13,6 +13,9 @@ export interface HeartSample {
 /** A set plus the climb right after it. */
 const PEAK_BEFORE_MS = 90_000;
 const PEAK_AFTER_MS = 30_000;
+/** A set takes about this long. Without a reading in it, there's nothing to say about the set. */
+const DURING_BEFORE_MS = 45_000;
+const DURING_AFTER_MS = 10_000;
 const RECOVERY_AT_MS = 60_000;
 const RECOVERY_SLACK_MS = 20_000;
 const MAX_POINTS = 600;
@@ -23,6 +26,10 @@ export function heartForSet(
   samples: readonly HeartSample[],
 ): SetHeart | null {
   const from = Math.max(completedAt - PEAK_BEFORE_MS, previousSetAt ?? 0);
+  const during = samples.some(
+    ({ at }) => at >= Math.max(completedAt - DURING_BEFORE_MS, from) && at <= completedAt + DURING_AFTER_MS,
+  );
+  if (!during) return null;
   let peak = 0;
   let after60: number | null = null;
   let closest = RECOVERY_SLACK_MS + 1;
@@ -37,7 +44,7 @@ export function heartForSet(
   return peak > 0 ? { peak, after60 } : null;
 }
 
-/** Fill in heart rate for every finished set that has readings around it. */
+/** Fill in heart rate for every finished set that has readings during it. */
 export function attachHeart(workout: Workout, samples: readonly HeartSample[]): Workout {
   const times = workout.entries
     .flatMap((e) => e.sets.map((s) => s.completedAt))
@@ -51,7 +58,7 @@ export function attachHeart(workout: Workout, samples: readonly HeartSample[]): 
         if (s.completedAt === null) return s;
         const earlier = times.filter((t) => t < (s.completedAt as number));
         const heart = heartForSet(s.completedAt, earlier[earlier.length - 1] ?? null, samples);
-        return heart ? { ...s, heart } : s;
+        return { ...s, heart };
       }),
     })),
   };

@@ -88,7 +88,7 @@ describe('starting a workout', () => {
     ];
     const e = buildEntry(split, item({ exerciseId: 'leg-ext', sets: 2 }), context({ history }));
     expect(e.sets.map((s) => s.side)).toEqual(['left', 'right', 'left', 'right']);
-    expect(e.sets.map((s) => s.planned?.weightKg)).toEqual([15, 35, 15, 35]);
+    expect(e.sets.map((s) => s.planned?.weightKg)).toEqual([12.5, 32.5, 12.5, 32.5]);
     expect(e.suggestions.map((s) => s.side)).toEqual(['left', 'right']);
   });
 
@@ -97,14 +97,14 @@ describe('starting a workout', () => {
       phases: [
         phase({
           prescriptions: [
-            { id: 'p', exerciseId: 'squat', sets: 2, repMin: 15, repMax: 15, seconds: null, loadKg: 10, restSec: 45, perWeek: null, note: '', source: 'clinician' },
+            { id: 'p', exerciseId: 'squat', sets: 2, repMin: 15, repMax: 15, seconds: null, loadKg: 30, restSec: 45, perWeek: null, note: '', source: 'clinician' },
           ],
         }),
       ],
     });
     const e = buildEntry(SQUAT, item({ exerciseId: 'squat', sets: 5 }), context({ plans: [p] }));
     expect(e.sets).toHaveLength(2);
-    expect(e.sets[0]?.planned).toMatchObject({ weightKg: 10, reps: 15 });
+    expect(e.sets[0]?.planned).toMatchObject({ weightKg: 30, reps: 15 });
     expect(e.restSec).toBe(45);
   });
 });
