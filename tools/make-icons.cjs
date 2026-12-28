@@ -6,16 +6,16 @@ const { chromium } = require('playwright');
 const plate = (x, w, h, color) =>
   `<rect x="${x}" y="${256 - h / 2}" width="${w}" height="${h}" rx="13" fill="${color}"/>`;
 const mark = `
-  <rect x="0" y="243" width="150" height="26" fill="#a9afb4"/>
-  <rect x="150" y="205" width="24" height="102" rx="8" fill="#d6dadd"/>
+  <rect x="0" y="243" width="150" height="26" fill="#6d747a"/>
+  <rect x="150" y="205" width="24" height="102" rx="8" fill="#3a4046"/>
   ${plate(182, 62, 330, '#d8363a')}
   ${plate(252, 56, 330, '#2f6fd8')}
   ${plate(316, 42, 262, '#efb300')}
-  <rect x="366" y="234" width="82" height="44" rx="8" fill="#d6dadd"/>`;
+  <rect x="366" y="234" width="82" height="44" rx="8" fill="#3a4046"/>`;
 const svg = (scale) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#15171a"/>
+  <rect width="512" height="512" fill="#f1f2f2"/>
   <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
-    <rect x="-300" y="243" width="310" height="26" fill="#a9afb4"/>${mark}
+    <rect x="-300" y="243" width="310" height="26" fill="#6d747a"/>${mark}
   </g></svg>`;
 
 (async () => {

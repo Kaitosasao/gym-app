@@ -5,7 +5,7 @@ Follow these when building; change them on purpose, not by accident.
 ## Whole app
 - Build goes to `/dist` (Cloudflare Workers static assets). `/docs` is the old app on GitHub Pages and stays as it is. Hash routing, relative addresses, one bundle, no analytics.
 - No React providers: live stores in `src/data/stores.ts`. After a write the active workout store is set directly, so the screen never flashes.
-- Name "Knurl" is a working name in `src/config.ts`; not checked for trademarks. Name and icon are fixed on a phone at install time, so settle them before real use.
+- Name: Knurl, chosen by the owner for private use. Another gym app in the App Store has the same name, so a public launch would need a new one. The new app has a light icon, the old one on GitHub Pages a dark one.
 - Look: chalk and graphite, colour only for meaning, plus real plate colours. Archivo condensed for numbers and titles. Today's hero is `WeekBarbell`: one plate per session this week.
 - Skipped on purpose: app lock, supersets, Apple Watch, payments, notifications while locked.
 

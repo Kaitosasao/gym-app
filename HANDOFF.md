@@ -5,14 +5,14 @@ Read this first when picking the work back up.
 ## State
 - Every basic feature is built: workouts, routines, programs, 267 exercises, history, progress, goals, body measurements and photos, rehab, Fitbit data through Google Health, backup, import.
 - **Old app:** `docs`, live on GitHub Pages. Frozen. The owner's real workouts are in the installed copy, so it must never change.
-- **New app:** built into `dist` (not in git) and published by Cloudflare from `main`. Not published yet: that needs the owner's name choice, the merge to `main` and their Cloudflare account.
+- **New app:** built into `dist` (not in git) and published by Cloudflare from `main`. Not published yet: that needs the owner's Cloudflare account.
 - Tried in a browser against Cloudflare's own local server (`wrangler dev`): opening without internet twice, and moving 14 months of made-up data with photos from the old build to the new one. All 18 tables came out the same.
 - Never tried: a real iPhone by us, a real Google account, a real Strong or Hevy export, the real Cloudflare address.
 
 ## The plan, one stage at a time
-After each stage: stop, explain in plain words, give the owner an iPhone check of 5 minutes or less, and wait for their go.
+The owner asked for all stages in one go, without stopping in between, and left the choices to us. The iPhone checks come at the end.
 
-1. **A safe new home (code done, move not done).** Left: confirm the name (`src/config.ts`, fixed once installed), merge, connect Cloudflare, backup with photos in the old app, install the new one, restore, compare.
+1. **A safe new home (code done, move not done).** The name stays Knurl. Left for the owner: connect Cloudflare, backup with photos in the old app, install the new one, restore, compare.
 2. **Fix what's wrong.** Unsaved edits, own exercise during a workout, assisted and bodyweight suggestions, volume per side, dumbbells per hand, loadable weights, smaller steps, main muscles, rehab limits for reps and copied or changed sets, start time after travelling, heart rate per set, deleting the Google key, 44 px targets, "New version" on Today, logging a past workout.
 3. **Train my way.** Rotation with Skip, workouts per week, average sets per rotation, a maximum weight per exercise, starter routines, jumps and sprints with the user's own limits, "Keep it simple".
 4. **Data ready for sync.** Last-changed times, deleted marks, all database use in `src/data`, rehab limits as separate records, merge rules, a tested upgrade with a backup first.

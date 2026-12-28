@@ -1,7 +1,7 @@
 /**
- * The one place to rename the app. The web manifest, the page title and every
- * screen read from here. "Knurl" is a working title: the diamond pattern cut
- * into a barbell so your hands don't slip.
+ * The app's name: the diamond pattern cut into a barbell so your hands don't
+ * slip. The web manifest, the page title and every screen read it from here. A
+ * phone keeps the name it was installed with, so don't change it.
  */
 export const APP_NAME = 'Knurl';
 export const APP_DESCRIPTION = 'A gym log that lives on your phone. No account, no server.';
