@@ -95,6 +95,7 @@ function Editing({ original, isNew }: { original: Exercise; isNew: boolean }) {
           aliases: draft.aliases,
           cue: draft.cue.trim(),
           createdAt: Date.now(),
+          updatedAt: Date.now(),
         };
         await saveCustomExercise(own);
       }

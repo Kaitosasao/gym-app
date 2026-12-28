@@ -2,10 +2,14 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { APP_NAME, BACKUP_FORMAT } from '@/config';
 import { dayKey } from '@/domain/dates';
 import { countAllSets } from '@/domain/sessions';
+import { withTimes } from '@/domain/merge';
 import { defaultSettings } from '@/domain/settings';
 import type { Photo, PhotoData, Settings, Workout } from '@/domain/types';
+import type { Dexie, Table } from 'dexie';
 import { db, TABLE_NAMES, withDatabase, type TableName } from './db';
 import { settingsStore } from './stores';
+import { upgradeTables } from './upgrade';
+import { isDeleted, living, putAll, removeAll } from './write';
 
 /**
  * Backups. Without photos it's one JSON file; with photos it's a ZIP with the
@@ -40,21 +44,27 @@ export interface Backup extends Counts {
   hasPhotos: boolean;
 }
 
-/** With photos it becomes a ZIP, unless there are none to put in. */
-export async function makeBackup(includePhotos: boolean): Promise<File> {
+/**
+ * With photos it becomes a ZIP, unless there are none to put in. `from` is
+ * another database than the app's own: data of version 1, saved before it's
+ * upgraded.
+ */
+export async function makeBackup(includePhotos: boolean, from: Dexie = db): Promise<File> {
   const createdAt = Date.now();
-  const withPhotos = includePhotos && (await withDatabase(() => db.photos.count())) > 0;
-  const names = TABLE_NAMES.filter((n) => withPhotos || !PHOTO_TABLES.includes(n));
+  const old = from !== db;
+  const has = new Set(from.tables.map((t) => t.name));
+  const withPhotos = includePhotos && (await withDatabase(() => living(from.table('photos')))).length > 0;
+  const names = TABLE_NAMES.filter((n) => has.has(n) && (withPhotos || !PHOTO_TABLES.includes(n)));
   const tables = await withDatabase(() =>
-    db.transaction('r', names.map((n) => db.table(n)), async () => {
+    from.transaction('r', names.map((n) => from.table(n)), async () => {
       const all: Tables = {};
-      for (const name of names) all[name] = (await db.table(name).toArray()) as Row[];
+      for (const name of names) all[name] = (await living(from.table(name))) as Row[];
       return all;
     }),
   );
   const base = `${APP_NAME} backup ${dayKey(createdAt)}`;
   const write = (t: Tables) =>
-    JSON.stringify({ app: APP_ID, format: BACKUP_FORMAT, createdAt, tables: t } satisfies BackupFile);
+    JSON.stringify({ app: APP_ID, format: old ? 1 : BACKUP_FORMAT, createdAt, tables: t } satisfies BackupFile);
   if (!withPhotos) return new File([write(tables)], `${base}.json`, { type: 'application/json' });
 
   const files: Zippable = {};
@@ -139,6 +149,8 @@ export async function readBackup(file: Blob): Promise<Backup> {
     }
     tables[name] = rows;
   }
+  // Files from before the limits had records of their own.
+  if (raw.format < 2) Object.assign(tables, upgradeTables(tables));
   if (!tables.settings || !tables.workouts) throw damaged();
 
   if (zip) {
@@ -183,8 +195,11 @@ export async function restoreBackup(backup: Backup): Promise<Counts> {
     onboardedAt: (saved?.onboardedAt as number | null | undefined) ?? Date.now(),
     lastBackupAt: backup.createdAt || null,
   } as Settings;
+  const synced = Boolean((await withDatabase(() => db.syncState.get('sync')))?.accountId);
   await withDatabase(() =>
-    db.transaction('rw', names.map((n) => db.table(n)), async () => {
+    db.transaction('rw', [...names.map((n) => db.table(n)), db.syncMarks], async () => {
+      if (synced) return await replaceAsChanges(names, backup.tables, settings);
+      await db.syncMarks.clear();
       for (const name of names) {
         await db.table(name).clear();
         await db.table(name).bulkPut(name === 'settings' ? [settings] : (backup.tables[name] ?? []));
@@ -193,7 +208,43 @@ export async function restoreBackup(backup: Backup): Promise<Counts> {
   );
   settingsStore.set(settings);
   const workouts = await finishedWorkouts();
-  return { workouts: workouts.length, sets: countAllSets(workouts), photos: await withDatabase(() => db.photos.count()) };
+  return { workouts: workouts.length, sets: countAllSets(workouts), photos: (await withDatabase(() => living(db.photos))).length };
+}
+
+/**
+ * On a phone that syncs, a restore is a change like any other: records that
+ * aren't in the file get a deleted mark and the rest a new time, so the other
+ * devices end up the same. Runs inside a transaction.
+ */
+async function replaceAsChanges(names: readonly TableName[], tables: Tables, settings: Settings): Promise<void> {
+  for (const name of names) {
+    if (name === 'photoData') {
+      await db.photoData.clear();
+      await db.photoData.bulkPut((tables.photoData ?? []) as unknown as PhotoData[]);
+      continue;
+    }
+    const table = db.table(name) as Table<Row, string>;
+    const key = table.schema.primKey.keyPath as string;
+    if (name === 'settings') {
+      const before = (await db.settings.get('app')) ?? defaultSettings();
+      await putAll(db.settings, [withTimes(before, { ...settings, times: before.times ?? {} })]);
+      continue;
+    }
+    const all = await table.toArray();
+    const now = new Map(all.map((r) => [r[key] as string, r]));
+    const rows = (tables[name] ?? []).map((row) => {
+      if (name !== 'rehabLimits' && name !== 'rehabPlans') return row;
+      const old = now.get(row[key] as string);
+      return { ...row, rev: Math.max(Number(row.rev ?? 1), Number(old?.rev ?? 0)) + 1 };
+    });
+    const kept = new Set(rows.map((r) => (r as Row)[key]));
+    const gone = all.filter((r) => !isDeleted(r) && !kept.has(r[key]));
+    await removeAll(table, gone.map((r) => r[key] as string));
+    if (name === 'rehabLimits' || name === 'rehabPlans') {
+      for (const r of gone) await table.update(r[key] as string, { rev: Number(r.rev ?? 1) + 1 });
+    }
+    await putAll(table, rows);
+  }
 }
 
 /** Everything gone, as if the app was just installed: also keys, unsaved edits and other small things. */

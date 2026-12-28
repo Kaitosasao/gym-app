@@ -11,7 +11,7 @@ vi.mock('@/library/exercises', async () => {
   return { LIBRARY: all, LIBRARY_BY_ID: new Map(all.map((e) => [e.id, e])) };
 });
 
-const { db, isConnectionLost, reopen, TABLE_NAMES, withDatabase } = await import('./db');
+const { db, LOCAL_TABLES, isConnectionLost, reopen, TABLE_NAMES, withDatabase } = await import('./db');
 const { combine, Live, snapshot } = await import('./live');
 const stores = await import('./stores');
 const { openData } = await import('./boot');
@@ -22,6 +22,9 @@ const { setGoals } = await import('./goals');
 const { updateSettings } = await import('./settings');
 const rehab = await import('./rehab');
 const body = await import('./body');
+const { living } = await import('./write');
+/** What's left after deleting: the marks don't count. */
+const left = async (name: string) => (await living(db.table(name))).length;
 
 /** Wait until a live store shows what we expect. */
 async function until(check: () => boolean): Promise<void> {
@@ -61,7 +64,7 @@ const tick = (w: Workout, at: number, weightKg = 60, reps = 8) => {
 
 describe('database', () => {
   it('lists every table for backups', () => {
-    expect([...TABLE_NAMES].sort()).toEqual(db.tables.map((t) => t.name).sort());
+    expect([...TABLE_NAMES, ...LOCAL_TABLES].sort()).toEqual(db.tables.map((t) => t.name).sort());
   });
 
   it('has no unique secondary indexes, which lose data on older iPhones', () => {
@@ -201,7 +204,7 @@ describe('workouts', () => {
     expect(log[0]).toMatchObject({ exerciseId: 'bench', workoutId: w.id, status: 'changed' });
     // Finishing twice must not add a second line.
     await workouts.finishWorkout(w.id);
-    expect(await db.suggestionLog.count()).toBe(1);
+    expect(await left('suggestionLog')).toBe(1);
   });
 
   it('deletes and brings back a workout with its heart rate', async () => {
@@ -209,11 +212,14 @@ describe('workouts', () => {
     await db.workouts.put(w);
     await db.workoutHearts.put({ workoutId: w.id, points: [[0, 90]], average: 90, max: 90, updatedAt: 0 });
     const undo = await workouts.deleteWorkout(w.id);
-    expect(await db.workouts.count()).toBe(0);
-    expect(await db.workoutHearts.count()).toBe(0);
+    expect(await left('workouts')).toBe(0);
+    expect(await left('workoutHearts')).toBe(0);
     await undo!();
-    expect(await db.workouts.get(w.id)).toEqual(w);
-    expect(await db.workoutHearts.count()).toBe(1);
+    const back = await db.workouts.get(w.id);
+    expect(back).toEqual({ ...w, updatedAt: expect.any(Number) });
+    // Undo is a new change, so it also wins from the deleted mark on another device.
+    expect(back!.updatedAt).toBeGreaterThan(w.updatedAt);
+    expect(await left('workoutHearts')).toBe(1);
     expect(await workouts.deleteWorkout('nope')).toBeNull();
   });
 
@@ -230,7 +236,7 @@ describe('workouts', () => {
 });
 
 describe('exercises', () => {
-  const own = { ...ALL[0]!, id: 'mine', name: 'My press', createdAt: 1 };
+  const own = { ...ALL[0]!, id: 'mine', name: 'My press', createdAt: 1, updatedAt: 1 };
 
   it('applies changes on top of the built-in list', async () => {
     await exercises.updateExercisePrefs('bench', { note: 'Feet flat', muscles: { chest: 1 } });
@@ -243,12 +249,12 @@ describe('exercises', () => {
   it('deletes an own exercise that was never used, and hides one that was', async () => {
     await exercises.saveCustomExercise(own);
     expect(await exercises.removeCustomExercise('mine')).toBe('deleted');
-    expect(await db.exercises.count()).toBe(0);
+    expect(await left('exercises')).toBe(0);
 
     await exercises.saveCustomExercise(own);
     await db.workouts.put(workout('2026-01-05', [entry('mine', [set(60, 10)])]));
     expect(await exercises.removeCustomExercise('mine')).toBe('hidden');
-    expect(await db.exercises.count()).toBe(1);
+    expect(await left('exercises')).toBe(1);
     expect((await db.exercisePrefs.get('mine'))!.archived).toBe(true);
   });
 });
@@ -269,9 +275,9 @@ describe('routines', () => {
     await until(() => stores.routinesStore.get()?.map((r) => r.name).join() === 'B copy,A2,B');
 
     const undo = await routines.deleteRoutine(c.id);
-    expect(await db.routines.count()).toBe(2);
+    expect(await left('routines')).toBe(2);
     await undo!();
-    expect(await db.routines.count()).toBe(3);
+    expect(await left('routines')).toBe(3);
   });
 
   it('copies a program into own routines', async () => {
@@ -321,7 +327,7 @@ describe('rehab', () => {
     const audit = await db.audit.orderBy('at').toArray();
     expect(audit.map((a) => a.summary).sort()).toEqual(['Moved to phase 2', 'Plan created']);
     expect(await rehab.changePlan('gone', (x) => x, { actor: 'user', summary: 'x' })).toBeNull();
-    expect(await db.audit.count()).toBe(2);
+    expect(await left('audit')).toBe(2);
   });
 
   it('raises flags once, keeps handled ones and takes back corrected ones', async () => {
@@ -331,20 +337,20 @@ describe('rehab', () => {
 
     await rehab.handleFlag(fresh.find((f) => f.kind === 'givingWay')!, 'Called');
     await rehab.saveCheckIn(checkIn('2026-03-01', { givingWay: false, swelling: 'mild' }));
-    const left = await db.rehabFlags.toArray();
-    expect(left.map((f) => f.kind)).toEqual(['givingWay']);
-    expect(left[0]!.handledNote).toBe('Called');
-    expect(await db.checkIns.count()).toBe(1);
+    const flags = await living(db.rehabFlags);
+    expect(flags.map((f) => f.kind)).toEqual(['givingWay']);
+    expect(flags[0]!.handledNote).toBe('Called');
+    expect(await left('checkIns')).toBe(1);
   });
 
   it('notices rising pain when an earlier day is filled in later', async () => {
     await rehab.saveCheckIn(checkIn('2026-03-01', { pain: 1 }));
     await rehab.saveCheckIn(checkIn('2026-03-03', { pain: 5 }));
-    expect(await db.rehabFlags.count()).toBe(0);
+    expect(await left('rehabFlags')).toBe(0);
     const fresh = await rehab.saveCheckIn(checkIn('2026-03-02', { pain: 3 }));
     expect(fresh.map((f) => [f.kind, f.day])).toEqual([['risingPain', '2026-03-03']]);
     await rehab.deleteCheckIn((await db.checkIns.where('day').equals('2026-03-02').first())!);
-    expect(await db.rehabFlags.count()).toBe(0);
+    expect(await left('rehabFlags')).toBe(0);
   });
 
   it('deletes a plan with everything that belongs to it', async () => {
@@ -352,10 +358,10 @@ describe('rehab', () => {
     await rehab.saveCheckIn(checkIn('2026-03-01', { givingWay: true }));
     await rehab.saveCheckIn(checkIn('2026-03-01', { planId: 'other' }));
     await rehab.deletePlan('p');
-    expect(await db.rehabPlans.count()).toBe(0);
-    expect(await db.audit.count()).toBe(0);
-    expect(await db.rehabFlags.count()).toBe(0);
-    expect((await db.checkIns.toArray()).map((c) => c.planId)).toEqual(['other']);
+    expect(await left('rehabPlans')).toBe(0);
+    expect(await left('audit')).toBe(0);
+    expect(await left('rehabFlags')).toBe(0);
+    expect((await living(db.checkIns)).map((c) => c.planId)).toEqual(['other']);
   });
 });
 
@@ -373,6 +379,7 @@ describe('body', () => {
       mime: 'image/jpeg',
       thumb: bytes,
       createdAt: 1,
+      updatedAt: 1,
     };
     await body.savePhoto(photo, bytes);
     await body.updatePhoto('ph', { note: 'Start' });

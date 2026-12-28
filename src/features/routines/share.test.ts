@@ -10,7 +10,7 @@ const item = (exerciseId: string) => ({
 });
 const mine = {
   id: 'my-own', name: 'Sled push', equipment: 'other' as const, metric: 'cardio' as const, compound: true,
-  unilateral: false, muscles: { quads: 1 }, bar: null, aliases: [], cue: '', createdAt: 5,
+  unilateral: false, muscles: { quads: 1 }, bar: null, aliases: [], cue: '', createdAt: 5, updatedAt: 5,
 };
 const library = mergeExercises(LIBRARY, [], []) as ReadonlyMap<string, Exercise>;
 const withMine = mergeExercises(LIBRARY, [mine], []) as ReadonlyMap<string, Exercise>;

@@ -504,6 +504,7 @@ function sampleRehabRecords(plan: RehabPlan, today: DayKey, id: (p: string) => I
         actor: 'user' as const,
         summary: 'Plan created.',
         reason: '',
+        updatedAt: plan.createdAt,
       },
       {
         id: id('audit'),
@@ -512,6 +513,7 @@ function sampleRehabRecords(plan: RehabPlan, today: DayKey, id: (p: string) => I
         actor: 'clinician' as const,
         summary: 'Moved from “Phase 1: calm it down” to “Phase 2: basic strength”.',
         reason: 'Approved at the review.',
+        updatedAt: timestampAt(addDays(today, -25), '15:10'),
       },
     ],
   };

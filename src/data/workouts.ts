@@ -18,6 +18,7 @@ import {
   type TrainingContext,
 } from '@/domain/workoutOps';
 import { db, withDatabase } from './db';
+import { getLiving, put, putAll, remove, removeAll } from './write';
 import { snapshot } from './live';
 import {
   activeWorkoutStore,
@@ -103,8 +104,7 @@ export async function startWorkout(options: StartOptions = {}): Promise<Workout>
     db.transaction('rw', db.workouts, async () => {
       const running = await db.workouts.where('status').equals('active').first();
       if (running) return running;
-      await db.workouts.put(fresh);
-      return fresh;
+      return await put(db.workouts, fresh);
     }),
   );
   activeWorkoutStore.set(started);
@@ -123,13 +123,11 @@ export async function updateWorkout(
 ): Promise<Workout | null> {
   const saved = await withDatabase(() =>
     db.transaction('rw', db.workouts, async () => {
-      const before = await db.workouts.get(id);
+      const before = await getLiving(db.workouts, id);
       if (!before) return null;
       const after = change(before);
       if (after === before) return before;
-      const next = withExerciseIds({ ...after, id, updatedAt: Date.now() });
-      await db.workouts.put(next);
-      return next;
+      return await put(db.workouts, withExerciseIds({ ...after, id }));
     }),
   );
   if (saved?.status === 'active') activeWorkoutStore.set(saved);
@@ -158,7 +156,7 @@ export async function replaceExercise(workoutId: Id, entryId: Id, exerciseId: Id
 export async function finishWorkout(id: Id, endedAt: Timestamp = Date.now()): Promise<Workout | null> {
   const finished = await withDatabase(() =>
     db.transaction('rw', db.workouts, db.suggestionLog, async () => {
-      const before = await db.workouts.get(id);
+      const before = await getLiving(db.workouts, id);
       if (!before) return null;
       const after = closeWorkout(before, endedAt);
       const log = after.entries.flatMap((entry) =>
@@ -171,12 +169,12 @@ export async function finishWorkout(id: Id, endedAt: Timestamp = Date.now()): Pr
               at: endedAt,
               workoutId: after.id,
               exerciseId: entry.exerciseId,
+              updatedAt: endedAt,
             }),
           ),
       );
-      await db.workouts.put(after);
-      await db.suggestionLog.bulkPut(log);
-      return after;
+      await putAll(db.suggestionLog, log);
+      return await put(db.workouts, after);
     }),
   );
   if (activeWorkoutStore.get()?.id === id) activeWorkoutStore.set(null);
@@ -185,8 +183,9 @@ export async function finishWorkout(id: Id, endedAt: Timestamp = Date.now()): Pr
 
 /** Save an edited past workout, or add one that was never logged. */
 export async function saveWorkout(workout: Workout): Promise<Workout> {
-  const next = withExerciseIds({ ...workout, updatedAt: Date.now() });
-  await withDatabase(() => db.workouts.put(next));
+  const next = await withDatabase(() =>
+    db.transaction('rw', db.workouts, () => put(db.workouts, withExerciseIds(workout))),
+  );
   if (next.status === 'active') activeWorkoutStore.set(next);
   return next;
 }
@@ -198,13 +197,13 @@ export async function saveWorkout(workout: Workout): Promise<Workout> {
 export async function deleteWorkout(id: Id): Promise<(() => Promise<void>) | null> {
   const removed = await withDatabase(() =>
     db.transaction('rw', db.workouts, db.workoutHearts, db.suggestionLog, async () => {
-      const workout = await db.workouts.get(id);
+      const workout = await getLiving(db.workouts, id);
       if (!workout) return null;
-      const heart: WorkoutHeart | undefined = await db.workoutHearts.get(id);
+      const heart: WorkoutHeart | undefined = await getLiving(db.workoutHearts, id);
       const log = await db.suggestionLog.filter((s) => s.workoutId === id).toArray();
-      await db.workouts.delete(id);
-      await db.workoutHearts.delete(id);
-      await db.suggestionLog.bulkDelete(log.map((s) => s.id));
+      await remove(db.workouts, id);
+      await remove(db.workoutHearts, id);
+      await removeAll(db.suggestionLog, log.map((s) => s.id));
       return { workout, heart, log };
     }),
   );
@@ -220,9 +219,9 @@ export async function deleteWorkout(id: Id): Promise<(() => Promise<void>) | nul
           removed.workout.status === 'active' && running
             ? closeWorkout(removed.workout, removed.workout.updatedAt)
             : removed.workout;
-        await db.workouts.put(workout);
-        if (removed.heart) await db.workoutHearts.put(removed.heart);
-        await db.suggestionLog.bulkPut(removed.log);
+        await put(db.workouts, workout);
+        if (removed.heart) await put(db.workoutHearts, removed.heart);
+        await putAll(db.suggestionLog, removed.log);
       }),
     );
   };

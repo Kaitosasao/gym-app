@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { entry, set, workout } from '../../tests/fixtures';
 
 const { db } = await import('./db');
+const { living } = await import('./write');
 const { deleteGoogleData, saveGoogleDays, saveGoogleWeights, saveManualDay, saveWorkoutHeart } = await import('./health');
 
 beforeEach(async () => { await db.open(); });
@@ -34,7 +35,7 @@ describe('health data', () => {
     expect(await saveWorkoutHeart('w', [{ at: at - 5000, bpm: 140 }, { at: at + 60_000, bpm: 110 }])).toBe(true);
     expect((await db.workouts.get('w'))!.entries[0]!.sets[0]!.heart).toEqual({ peak: 140, after60: 110 });
     await deleteGoogleData();
-    expect(await db.workouts.get('w')).toEqual(w);
-    expect(await db.workoutHearts.count()).toBe(0);
+    expect(await db.workouts.get('w')).toEqual({ ...w, updatedAt: expect.any(Number) });
+    expect(await living(db.workoutHearts)).toEqual([]);
   });
 });

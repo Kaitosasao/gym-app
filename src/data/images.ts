@@ -57,7 +57,7 @@ export async function preparePhoto(file: Blob, day: DayKey, angle: PhotoAngle): 
     return {
       photo: {
         id: newId(), day, angle, note: '', bringUp: [], width: full.width, height: full.height,
-        mime: 'image/jpeg', thumb: thumb.bytes, createdAt: Date.now(),
+        mime: 'image/jpeg', thumb: thumb.bytes, createdAt: Date.now(), updatedAt: Date.now(),
       },
       bytes: full.bytes,
     };

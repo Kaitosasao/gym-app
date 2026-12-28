@@ -100,11 +100,14 @@ export interface ExercisePrefs {
   /** Log the left and right side as separate sets. */
   splitSides: boolean;
   updatedAt: Timestamp;
+  /** When each of these was last changed, see Settings. */
+  times?: Record<string, Timestamp>;
 }
 
 /** An exercise the user made. */
 export interface CustomExercise extends LibraryExercise {
   createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 /** Library or custom exercise with the user's preferences applied. */
@@ -324,6 +327,7 @@ export interface MuscleGoal {
   bringUp: boolean;
   startDay: DayKey;
   endDay: DayKey | null;
+  updatedAt: Timestamp;
 }
 
 // ------------------------------------------------------------------- body
@@ -376,6 +380,7 @@ export interface Photo {
   mime: string;
   thumb: ArrayBuffer;
   createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface PhotoData {
@@ -431,6 +436,26 @@ export interface RehabLimit {
   createdAt: Timestamp;
 }
 
+/**
+ * A limit as it's stored: on its own, so changing a plan somewhere else can
+ * never bring an old limit back. `rev` goes up with every change that was made
+ * knowing the version before it. A higher one always wins, also when it allows
+ * more. Only if two devices changed the same version without knowing of each
+ * other, the stricter one counts until the user has looked at it (`unsure`).
+ */
+export interface LimitRecord {
+  id: Id;
+  planId: Id;
+  phaseId: Id;
+  /** Place in the list. */
+  order: number;
+  limit: RehabLimit;
+  rev: number;
+  unsure: boolean;
+  updatedAt: Timestamp;
+  deletedAt?: Timestamp | null;
+}
+
 /** An exercise the clinician asked for. */
 export interface RehabPrescription {
   id: Id;
@@ -483,6 +508,9 @@ export interface RehabPlan {
   phases: RehabPhase[];
   currentPhaseId: Id | null;
   createdAt: Timestamp;
+  /** Goes up with each change, see LimitRecord. */
+  rev?: number;
+  unsure?: boolean;
   updatedAt: Timestamp;
 }
 
@@ -522,6 +550,7 @@ export interface RehabFlag {
   /** When the user confirmed they contacted their care team. */
   handledAt: Timestamp | null;
   handledNote: string;
+  updatedAt: Timestamp;
 }
 
 export type MilestoneKind =
@@ -564,12 +593,88 @@ export interface AuditEntry {
   /** One sentence: what changed, from what to what. */
   summary: string;
   reason: string;
+  updatedAt: Timestamp;
+}
+
+/** What the user is recovering from or has to mind, in their own words. */
+export interface Injury {
+  id: Id;
+  name: string;
+  side: Side | null;
+  sinceDay: DayKey | null;
+  note: string;
+  updatedAt: Timestamp;
+}
+
+/** How a joint feels the day after, without needing a rehab plan. */
+export interface DayCheck {
+  id: DayKey;
+  day: DayKey;
+  pain: number | null;
+  swelling: Severity | null;
+  givingWay: boolean | null;
+  note: string;
+  updatedAt: Timestamp;
+}
+
+// ------------------------------------------------------- jumps and agility
+
+export type ImpactKind = 'jump' | 'sprint' | 'turn';
+
+/** Jumps, sprints or turns, kept apart from lifting. */
+export interface ImpactLog {
+  id: Id;
+  kind: ImpactKind;
+  /** "Two-leg landing", in the user's own words. */
+  name: string;
+  day: DayKey;
+  workoutId: Id | null;
+  sets: number;
+  /** Jumps or turns per set. null for sprints. */
+  count: number | null;
+  /** Per sprint. */
+  meters: number | null;
+  seconds: number | null;
+  /** null = both sides together, or turns to each side. */
+  side: Side | null;
+  note: string;
+  at: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export type ImpactUnit = 'count' | 'meters' | 'seconds';
+
+/** What the physio said about building up. The app never fills these in itself. */
+export interface ImpactPlan {
+  id: ImpactKind;
+  unit: ImpactUnit;
+  /** Total for the first week. */
+  startAmount: number;
+  startDay: DayKey;
+  timesPerWeek: number | null;
+  /** How much a week may be more than the week before, in %. */
+  increasePct: number | null;
+  note: string;
+  updatedAt: Timestamp;
 }
 
 // --------------------------------------------------------------- settings
 
 export type Units = 'metric' | 'imperial';
 export type EffortScale = 'rir' | 'rpe';
+
+/** Parts that "Keep it simple" hides. */
+export const APP_PARTS = [
+  'health',
+  'reports',
+  'muscleGoals',
+  'tape',
+  'effort',
+  'easySets',
+  'setExtras',
+  'ideas',
+] as const;
+export type AppPart = (typeof APP_PARTS)[number];
 
 export interface Settings {
   id: 'app';
@@ -595,6 +700,17 @@ export interface Settings {
   lastBackupAt: Timestamp | null;
   googleClientId: string;
   lastHealthSyncAt: Timestamp | null;
+  /** Routines that follow each other, whatever the weekday. */
+  rotation: Id[];
+  /** The routine that's up next in the rotation. */
+  rotationNext: Id | null;
+  /** How many workouts a week the user wants. null = use the days in the routines. */
+  workoutsPerWeek: number | null;
+  /** Parts of the app that are switched off. Hiding never deletes anything. */
+  hidden: AppPart[];
+  /** When each of these was last changed, so two devices can each change something else. */
+  times?: Record<string, Timestamp>;
+  updatedAt: Timestamp;
 }
 
 /** What the user did with a suggestion. Written when a workout is finished. */
@@ -603,4 +719,5 @@ export interface SuggestionLogEntry extends EntrySuggestion {
   at: Timestamp;
   workoutId: Id;
   exerciseId: Id;
+  updatedAt: Timestamp;
 }

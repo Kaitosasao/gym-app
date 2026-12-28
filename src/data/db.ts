@@ -2,6 +2,11 @@ import { Dexie, type Table } from 'dexie';
 import { DB_NAME } from '@/config';
 import type {
   AuditEntry,
+  DayCheck,
+  ImpactLog,
+  ImpactPlan,
+  Injury,
+  LimitRecord,
   CheckIn,
   ClinicianReview,
   CustomExercise,
@@ -22,6 +27,7 @@ import type {
   Workout,
   WorkoutHeart,
 } from '@/domain/types';
+import { upgradeDatabase } from './upgrade';
 
 /**
  * The phone's own database (IndexedDB). Everything the user logs is here and
@@ -32,6 +38,19 @@ import type {
  *  - Never edit a version that has shipped. Add a new version() with an
  *    upgrade() below it instead.
  */
+/** Which version of a record the server has. Only on this device. */
+export interface SyncMark {
+  /** 'workouts:<id>' */
+  key: string;
+  updatedAt: number;
+}
+
+/** Everything about syncing that belongs to this device. */
+export interface SyncState {
+  id: 'sync';
+  [field: string]: unknown;
+}
+
 export class GymDatabase extends Dexie {
   workouts!: Table<Workout, Id>;
   routines!: Table<Routine, Id>;
@@ -49,8 +68,15 @@ export class GymDatabase extends Dexie {
   milestones!: Table<Milestone, Id>;
   reviews!: Table<ClinicianReview, Id>;
   audit!: Table<AuditEntry, Id>;
-  settings!: Table<Settings, 'app'>;
+  settings!: Table<Settings, string>;
   suggestionLog!: Table<SuggestionLogEntry, Id>;
+  rehabLimits!: Table<LimitRecord, Id>;
+  injuries!: Table<Injury, Id>;
+  dayChecks!: Table<DayCheck, DayKey>;
+  impactLogs!: Table<ImpactLog, Id>;
+  impactPlans!: Table<ImpactPlan, string>;
+  syncMarks!: Table<SyncMark, string>;
+  syncState!: Table<SyncState, string>;
 
   constructor(name: string = DB_NAME) {
     // No cache: what's on screen is always what was really saved.
@@ -75,10 +101,29 @@ export class GymDatabase extends Dexie {
       settings: 'id',
       suggestionLog: 'id, exerciseId, at',
     });
+    // Version 1 has shipped, so it stays exactly as it is above.
+    this.version(2)
+      .stores({
+        rehabLimits: 'id, planId',
+        injuries: 'id',
+        dayChecks: 'id, day',
+        impactLogs: 'id, day, workoutId',
+        impactPlans: 'id',
+        syncMarks: 'key',
+        syncState: 'id',
+      })
+      .upgrade(upgradeDatabase);
   }
 }
 
 export const db = new GymDatabase();
+
+// Another window opened a newer version of the app and wants to change the data:
+// get out of the way, and come back with the new version.
+db.on('versionchange', () => {
+  db.close();
+  globalThis.window?.location.reload();
+});
 
 /** Names of all tables, in the order they're written to a backup. */
 export const TABLE_NAMES = [
@@ -100,7 +145,14 @@ export const TABLE_NAMES = [
   'milestones',
   'reviews',
   'audit',
+  'rehabLimits',
+  'injuries',
+  'dayChecks',
+  'impactLogs',
+  'impactPlans',
 ] as const;
+/** Only about this device, so never in a backup. */
+export const LOCAL_TABLES = ['syncMarks', 'syncState'] as const;
 export type TableName = (typeof TABLE_NAMES)[number];
 
 /**

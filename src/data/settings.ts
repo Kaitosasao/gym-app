@@ -1,7 +1,9 @@
 import { defaultSettings } from '@/domain/settings';
+import { withTimes } from '@/domain/merge';
 import type { Settings } from '@/domain/types';
 import { db, withDatabase } from './db';
 import { settingsStore } from './stores';
+import { put } from './write';
 
 /** Change one or more settings. */
 export async function updateSettings(
@@ -11,8 +13,7 @@ export async function updateSettings(
     db.transaction('rw', db.settings, async () => {
       const before: Settings = { ...defaultSettings(), ...(await db.settings.get('app')) };
       const next = typeof change === 'function' ? change(before) : { ...before, ...change };
-      await db.settings.put({ ...next, id: 'app' });
-      return next;
+      return await put(db.settings, withTimes(before, { ...next, id: 'app' }));
     }),
   );
   settingsStore.set(saved);

@@ -47,6 +47,11 @@ export function defaultSettings(locale = 'en-GB'): Settings {
     lastBackupAt: null,
     googleClientId: '',
     lastHealthSyncAt: null,
+    rotation: [],
+    rotationNext: null,
+    workoutsPerWeek: null,
+    hidden: [],
+    updatedAt: 0,
   };
 }
 

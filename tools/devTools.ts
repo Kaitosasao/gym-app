@@ -1,4 +1,5 @@
 import { db } from '../src/data/db.ts';
+import { upgradeTables } from '../src/data/upgrade.ts';
 import { startWorkout, updateWorkout } from '../src/data/workouts.ts';
 import { navigate } from '../src/app/router.tsx';
 import { sampleData, type SampleOptions } from './sampleData.ts';
@@ -20,7 +21,7 @@ const dev = {
     await db.transaction('rw', db.tables, async () => {
       const { settings, ...lists } = data;
       await db.settings.put(settings);
-      for (const [name, rows] of Object.entries(lists)) await db.table(name).bulkPut(rows as never[]);
+      for (const [name, rows] of Object.entries(upgradeTables(lists as never))) await db.table(name).bulkPut(rows as never[]);
     });
     return { workouts: data.workouts.length };
   },

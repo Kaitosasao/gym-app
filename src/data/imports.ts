@@ -1,8 +1,8 @@
-import { newId } from '@/domain/ids';
 import { guessMetric, importKey, toWorkouts, type ImportedLog } from '@/domain/importLogs';
 import { dumbbellsUsed } from '@/domain/load';
 import type { CustomExercise, Exercise, Id } from '@/domain/types';
 import { db, withDatabase } from './db';
+import { putAll } from './write';
 
 /** How many of these workouts are already on the phone from an earlier import. */
 export async function countKnown(log: ImportedLog): Promise<number> {
@@ -27,7 +27,8 @@ export async function importLog(
       if (chosen.has(e.name) || fresh.has(e.name)) continue;
       const sets = log.workouts.flatMap((x) => x.entries.filter((y) => y.name === e.name).flatMap((y) => y.sets));
       fresh.set(e.name, {
-        id: newId(),
+        // The same on every device, so importing a file on two of them makes no doubles.
+        id: `import:${e.name.trim().toLowerCase()}`,
         name: e.name,
         equipment: 'other',
         metric: guessMetric(e.name, sets),
@@ -38,6 +39,7 @@ export async function importLog(
         aliases: [],
         cue: '',
         createdAt: Date.now(),
+        updatedAt: Date.now(),
       });
     }
   }
@@ -51,6 +53,7 @@ export async function importLog(
   };
   const workouts = imported.map((w) => ({
     ...w,
+    id: `import:${w.importKey as string}`,
     entries: w.entries.map((e) =>
       halve(e.exerciseId)
         ? { ...e, sets: e.sets.map((s) => ({ ...s, weightKg: s.weightKg === null ? null : s.weightKg / 2 })) }
@@ -66,8 +69,8 @@ export async function importLog(
       const add = workouts.filter((w) => !known.has(w.importKey));
       const used = new Set(add.flatMap((w) => w.exerciseIds));
       const create = [...made.values()].filter((e) => used.has(e.id));
-      await db.exercises.bulkPut(create);
-      await db.workouts.bulkPut(add);
+      await putAll(db.exercises, create);
+      await putAll(db.workouts, add);
       return { added: add.length, skipped: workouts.length - add.length, created: create.length };
     }),
   );

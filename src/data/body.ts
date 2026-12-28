@@ -1,17 +1,18 @@
 import type { Id, Measurement, Photo } from '@/domain/types';
 import { db, withDatabase } from './db';
+import { getLiving, put, putAll, remove } from './write';
 
 export async function saveMeasurements(measurements: readonly Measurement[]): Promise<void> {
-  await withDatabase(() => db.measurements.bulkPut(measurements));
+  await withDatabase(() => db.transaction('rw', db.measurements, () => putAll(db.measurements, measurements)));
 }
 
 /** Returns a function for Undo. */
 export async function deleteMeasurement(id: Id): Promise<(() => Promise<void>) | null> {
-  const removed = await withDatabase(() => db.measurements.get(id));
+  const removed = await withDatabase(() => getLiving(db.measurements, id));
   if (!removed) return null;
-  await withDatabase(() => db.measurements.delete(id));
+  await withDatabase(() => db.transaction('rw', db.measurements, () => remove(db.measurements, id)));
   return async () => {
-    await withDatabase(() => db.measurements.put(removed));
+    await withDatabase(() => db.transaction('rw', db.measurements, () => put(db.measurements, removed)));
   };
 }
 
@@ -19,7 +20,7 @@ export async function deleteMeasurement(id: Id): Promise<(() => Promise<void>) |
 export async function savePhoto(photo: Photo, bytes: ArrayBuffer): Promise<void> {
   await withDatabase(() =>
     db.transaction('rw', db.photos, db.photoData, async () => {
-      await db.photos.put(photo);
+      await put(db.photos, photo);
       await db.photoData.put({ id: photo.id, bytes });
     }),
   );
@@ -30,7 +31,12 @@ export async function updatePhoto(
   id: Id,
   change: Partial<Pick<Photo, 'day' | 'angle' | 'note' | 'bringUp'>>,
 ): Promise<void> {
-  await withDatabase(() => db.photos.update(id, change));
+  await withDatabase(() =>
+    db.transaction('rw', db.photos, async () => {
+      const before = await getLiving(db.photos, id);
+      if (before) await put(db.photos, { ...before, ...change });
+    }),
+  );
 }
 
 export async function loadPhotoBytes(id: Id): Promise<ArrayBuffer | null> {
@@ -41,9 +47,10 @@ export async function loadPhotoBytes(id: Id): Promise<ArrayBuffer | null> {
 export async function deletePhoto(id: Id): Promise<(() => Promise<void>) | null> {
   const removed = await withDatabase(() =>
     db.transaction('rw', db.photos, db.photoData, async () => {
-      const photo = await db.photos.get(id);
+      const photo = await getLiving(db.photos, id);
       const data = await db.photoData.get(id);
-      await db.photos.delete(id);
+      await remove(db.photos, id);
+      // The picture itself is really gone; only the mark stays.
       await db.photoData.delete(id);
       return photo ? { photo, data } : null;
     }),
@@ -52,7 +59,7 @@ export async function deletePhoto(id: Id): Promise<(() => Promise<void>) | null>
   return async () => {
     await withDatabase(() =>
       db.transaction('rw', db.photos, db.photoData, async () => {
-        await db.photos.put(removed.photo);
+        await put(db.photos, removed.photo);
         if (removed.data) await db.photoData.put(removed.data);
       }),
     );

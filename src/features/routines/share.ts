@@ -42,6 +42,7 @@ export function routineFile(routine: Routine, exercises: ReadonlyMap<Id, Exercis
       aliases: e.aliases,
       cue: e.cue,
       createdAt: 0,
+      updatedAt: 0,
     })),
   };
   return new File([JSON.stringify(data, null, 2)], `${safeName(routine.name)}.json`, { type: 'application/json' });
@@ -75,6 +76,7 @@ function readExercise(raw: unknown): CustomExercise | null {
     aliases: [],
     cue: text(raw.cue, 500),
     createdAt: Date.now(),
+    updatedAt: Date.now(),
   };
 }
 

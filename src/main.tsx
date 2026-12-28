@@ -4,9 +4,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
 import { StartError } from '@/app/StartError';
+import { UpgradeScreen } from '@/app/UpgradeScreen';
 import { watchForUpdates } from '@/app/updates';
 import { followTextSize, watchKeyboard } from '@/app/viewport';
 import { askToKeepData, openData, watchConnection } from '@/data/boot';
+import { oldData } from '@/data/upgrade';
 import { receiveSignIn } from '@/features/health/signIn';
 
 const root = createRoot(document.getElementById('app') as HTMLElement);
@@ -17,6 +19,7 @@ async function start(): Promise<void> {
   // Google sends people back with its answer in the address. Take it out before anything else.
   receiveSignIn();
   watchForUpdates();
+  await askForBackup();
   await openData();
   if (import.meta.env.DEV) {
     const { installDevTools } = await import('../tools/devTools.ts');
@@ -29,6 +32,21 @@ async function start(): Promise<void> {
       <App />
     </StrictMode>,
   );
+}
+
+/** Data from the version before this one: ask for a backup before it's changed. */
+async function askForBackup(): Promise<void> {
+  const old = await oldData();
+  if (!old) return;
+  try {
+    const workouts = await old.table('workouts').count();
+    const photos = await old.table('photos').count();
+    if (workouts + photos === 0) return;
+    await new Promise<void>((done) => root.render(<UpgradeScreen old={old} workouts={workouts} photos={photos} onDone={done} />));
+    root.render(null);
+  } finally {
+    old.close();
+  }
 }
 
 start().catch((error: unknown) => {

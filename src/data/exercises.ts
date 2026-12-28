@@ -1,23 +1,30 @@
 import { defaultPrefs } from '@/domain/exercises';
+import { withTimes } from '@/domain/merge';
 import type { CustomExercise, ExercisePrefs, Id } from '@/domain/types';
 import { db, withDatabase } from './db';
+import { getLiving, living, put, remove } from './write';
+
+type PrefsChange = Partial<Omit<ExercisePrefs, 'exerciseId' | 'updatedAt' | 'times'>>;
+
+/** Runs inside a transaction. */
+async function changePrefs(id: Id, change: PrefsChange): Promise<void> {
+  const before = (await getLiving(db.exercisePrefs, id)) ?? defaultPrefs(id);
+  await put(db.exercisePrefs, withTimes(before, { ...before, ...change, exerciseId: id }));
+}
 
 /** Change how an exercise is set up: rest, increment, note, muscles, archive... */
 export async function updateExercisePrefs(
   exerciseId: Id,
-  change: Partial<Omit<ExercisePrefs, 'exerciseId' | 'updatedAt'>>,
+  change: PrefsChange,
 ): Promise<void> {
   await withDatabase(() =>
-    db.transaction('rw', db.exercisePrefs, async () => {
-      const before = (await db.exercisePrefs.get(exerciseId)) ?? defaultPrefs(exerciseId);
-      await db.exercisePrefs.put({ ...before, ...change, exerciseId, updatedAt: Date.now() });
-    }),
+    db.transaction('rw', db.exercisePrefs, () => changePrefs(exerciseId, change)),
   );
 }
 
 /** Add or change an exercise the user made. */
 export async function saveCustomExercise(exercise: CustomExercise): Promise<void> {
-  await withDatabase(() => db.exercises.put(exercise));
+  await withDatabase(() => db.transaction('rw', db.exercises, () => put(db.exercises, exercise)));
 }
 
 /**
@@ -26,23 +33,18 @@ export async function saveCustomExercise(exercise: CustomExercise): Promise<void
  */
 export async function removeCustomExercise(id: Id): Promise<'deleted' | 'hidden'> {
   return await withDatabase(() =>
-    db.transaction('rw', db.exercises, db.exercisePrefs, db.workouts, db.routines, db.rehabPlans, async () => {
+    db.transaction('rw', [db.exercises, db.exercisePrefs, db.workouts, db.routines, db.rehabPlans, db.rehabLimits], async () => {
       const logged = await db.workouts.where('exerciseIds').equals(id).count();
-      const planned = (await db.routines.toArray()).some((r) => r.items.some((i) => i.exerciseId === id));
-      const prescribed = (await db.rehabPlans.toArray()).some((p) =>
-        p.phases.some(
-          (phase) =>
-            phase.limits.some((l) => l.exerciseId === id) ||
-            phase.prescriptions.some((x) => x.exerciseId === id),
-        ),
-      );
+      const planned = (await living(db.routines)).some((r) => r.items.some((i) => i.exerciseId === id));
+      const prescribed =
+        (await living(db.rehabPlans)).some((p) => p.phases.some((phase) => phase.prescriptions.some((x) => x.exerciseId === id))) ||
+        (await living(db.rehabLimits)).some((l) => l.limit.exerciseId === id);
       if (logged > 0 || planned || prescribed) {
-        const before = (await db.exercisePrefs.get(id)) ?? defaultPrefs(id);
-        await db.exercisePrefs.put({ ...before, archived: true, updatedAt: Date.now() });
+        await changePrefs(id, { archived: true });
         return 'hidden';
       }
-      await db.exercises.delete(id);
-      await db.exercisePrefs.delete(id);
+      await remove(db.exercises, id);
+      await remove(db.exercisePrefs, id);
       return 'deleted';
     }),
   );

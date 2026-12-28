@@ -1,3 +1,4 @@
+import type { Table } from 'dexie';
 import { addDays } from '@/domain/dates';
 import { RISING_PAIN_DAYS } from '@/domain/defaults';
 import { newId } from '@/domain/ids';
@@ -8,11 +9,14 @@ import type {
   ClinicianReview,
   DayKey,
   Id,
+  LimitRecord,
   Milestone,
   RehabFlag,
   RehabPlan,
 } from '@/domain/types';
 import { db, withDatabase } from './db';
+import { joinPlan, limitRows } from './limits';
+import { getLiving, put, putAll, remove, removeAll } from './write';
 
 /**
  * Rehab records. Every change to a plan is written together with a line in its
@@ -34,13 +38,49 @@ const auditEntry = (planId: Id, note: AuditNote): AuditEntry => ({
   actor: note.actor,
   summary: note.summary,
   reason: note.reason ?? '',
+  updatedAt: Date.now(),
 });
 
 export async function createPlan(plan: RehabPlan, note: AuditNote): Promise<void> {
   await withDatabase(() =>
-    db.transaction('rw', db.rehabPlans, db.audit, async () => {
-      await db.rehabPlans.put(plan);
-      await db.audit.put(auditEntry(plan.id, note));
+    db.transaction('rw', db.rehabPlans, db.rehabLimits, db.audit, async () => {
+      await writePlan(null, plan);
+      await put(db.audit, auditEntry(plan.id, note));
+    }),
+  );
+}
+
+/** Save a plan and its limits, each limit on its own and only if it changed. */
+async function writePlan(before: RehabPlan | null, after: RehabPlan): Promise<RehabPlan> {
+  const known = await db.rehabLimits.where('planId').equals(after.id).toArray();
+  const { save, gone } = limitRows(after, known);
+  await putAll(db.rehabLimits, save);
+  for (const old of gone) await removeLimit(old);
+  const saved = await put(db.rehabPlans, {
+    ...after,
+    rev: (before?.rev ?? 0) + 1,
+    unsure: false,
+    phases: after.phases.map((p) => ({ ...p, limits: [] })),
+  });
+  return { ...saved, phases: after.phases };
+}
+
+/** A removed limit counts as one more change, so an older copy elsewhere can't undo it. */
+async function removeLimit(old: LimitRecord): Promise<void> {
+  await remove(db.rehabLimits, old.id);
+  await db.rehabLimits.update(old.id, { rev: old.rev + 1 });
+}
+
+/** The user looked at a limit or plan that two devices had changed differently. */
+export async function confirmUnsure(planId: Id): Promise<void> {
+  await withDatabase(() =>
+    db.transaction('rw', db.rehabPlans, db.rehabLimits, db.audit, async () => {
+      const plan = await getLiving(db.rehabPlans, planId);
+      if (!plan) return;
+      const limits = (await db.rehabLimits.where('planId').equals(planId).toArray()).filter((l) => l.unsure);
+      await putAll(db.rehabLimits, limits.map((l) => ({ ...l, rev: l.rev + 1, unsure: false })));
+      if (plan.unsure) await put(db.rehabPlans, { ...plan, rev: (plan.rev ?? 1) + 1, unsure: false });
+      await put(db.audit, auditEntry(planId, { actor: 'user', summary: 'Checked the limits after two devices had changed them' }));
     }),
   );
 }
@@ -52,13 +92,13 @@ export async function changePlan(
   note: AuditNote | readonly AuditNote[],
 ): Promise<RehabPlan | null> {
   return await withDatabase(() =>
-    db.transaction('rw', db.rehabPlans, db.audit, async () => {
-      const before = await db.rehabPlans.get(planId);
-      if (!before) return null;
-      const after: RehabPlan = { ...change(before), id: planId, updatedAt: Date.now() };
-      await db.rehabPlans.put(after);
+    db.transaction('rw', db.rehabPlans, db.rehabLimits, db.audit, async () => {
+      const stored = await getLiving(db.rehabPlans, planId);
+      if (!stored) return null;
+      const before = joinPlan(stored, await db.rehabLimits.where('planId').equals(planId).toArray());
+      const after = await writePlan(before, { ...change(before), id: planId });
       const notes: readonly AuditNote[] = 'summary' in note ? [note] : note;
-      await db.audit.bulkPut(notes.map((n) => auditEntry(planId, n)));
+      await putAll(db.audit, notes.map((n) => auditEntry(planId, n)));
       return after;
     }),
   );
@@ -66,16 +106,20 @@ export async function changePlan(
 
 /** Write something in a plan's history without changing the plan, e.g. a limit that was overruled. */
 export async function addAuditNote(planId: Id, note: AuditNote): Promise<void> {
-  await withDatabase(() => db.audit.put(auditEntry(planId, note)));
+  await withDatabase(() => db.transaction('rw', db.audit, () => put(db.audit, auditEntry(planId, note))));
 }
 
 /** Delete a plan with everything that belongs to it. */
 export async function deletePlan(planId: Id): Promise<void> {
-  const tables = [db.checkIns, db.rehabFlags, db.milestones, db.reviews, db.audit] as const;
+  const tables = [db.checkIns, db.rehabFlags, db.milestones, db.reviews, db.audit] as unknown as Table<{ id: Id }, string>[];
   await withDatabase(() =>
-    db.transaction('rw', [db.rehabPlans, ...tables], async () => {
-      await db.rehabPlans.delete(planId);
-      for (const table of tables) await table.where('planId').equals(planId).delete();
+    db.transaction('rw', [db.rehabPlans, db.rehabLimits, ...tables], async () => {
+      const plan = await getLiving(db.rehabPlans, planId);
+      if (!plan) return;
+      await remove(db.rehabPlans, planId);
+      await db.rehabPlans.update(planId, { rev: (plan.rev ?? 1) + 1 });
+      for (const old of await db.rehabLimits.where('planId').equals(planId).toArray()) await removeLimit(old);
+      for (const table of tables) await removeAll(table, (await table.where('planId').equals(planId).toArray()).map((r) => r.id));
     }),
   );
 }
@@ -98,7 +142,7 @@ export async function saveCheckIn(checkIn: CheckIn): Promise<RehabFlag[]> {
   };
   return await withDatabase(() =>
     db.transaction('rw', db.checkIns, db.rehabFlags, async () => {
-      await db.checkIns.put(record);
+      await put(db.checkIns, record);
       return await refreshFlags(record.planId, record.day);
     }),
   );
@@ -107,7 +151,7 @@ export async function saveCheckIn(checkIn: CheckIn): Promise<RehabFlag[]> {
 export async function deleteCheckIn(checkIn: CheckIn): Promise<void> {
   await withDatabase(() =>
     db.transaction('rw', db.checkIns, db.rehabFlags, async () => {
-      await db.checkIns.delete(checkIn.id);
+      await remove(db.checkIns, checkIn.id);
       await refreshFlags(checkIn.planId, checkIn.day);
     }),
   );
@@ -133,13 +177,14 @@ async function refreshFlags(planId: Id, from: DayKey): Promise<RehabFlag[]> {
           raisedAt: Date.now(),
           handledAt: null,
           handledNote: '',
+          updatedAt: Date.now(),
         }),
       ),
     );
   const outdated = known.filter((f) => f.handledAt === null && !wanted.some((w) => w.id === f.id));
   const fresh = wanted.filter((w) => !known.some((f) => f.id === w.id));
-  await db.rehabFlags.bulkDelete(outdated.map((f) => f.id));
-  await db.rehabFlags.bulkPut(fresh);
+  await removeAll(db.rehabFlags, outdated.map((f) => f.id));
+  await putAll(db.rehabFlags, fresh);
   return fresh;
 }
 
@@ -147,26 +192,24 @@ async function refreshFlags(planId: Id, from: DayKey): Promise<RehabFlag[]> {
 export async function handleFlag(flag: RehabFlag, note: string): Promise<void> {
   await withDatabase(() =>
     db.transaction('rw', db.rehabFlags, db.audit, async () => {
-      await db.rehabFlags.put({ ...flag, handledAt: Date.now(), handledNote: note });
-      await db.audit.put(
-        auditEntry(flag.planId, { actor: 'user', summary: `Acted on a warning: ${flag.detail}`, reason: note }),
-      );
+      await put(db.rehabFlags, { ...flag, handledAt: Date.now(), handledNote: note });
+      await put(db.audit, auditEntry(flag.planId, { actor: 'user', summary: `Acted on a warning: ${flag.detail}`, reason: note }));
     }),
   );
 }
 
 export async function saveMilestone(milestone: Milestone): Promise<void> {
-  await withDatabase(() => db.milestones.put({ ...milestone, updatedAt: Date.now() }));
+  await withDatabase(() => db.transaction('rw', db.milestones, () => put(db.milestones, milestone)));
 }
 
 export async function deleteMilestone(id: Id): Promise<void> {
-  await withDatabase(() => db.milestones.delete(id));
+  await withDatabase(() => db.transaction('rw', db.milestones, () => remove(db.milestones, id)));
 }
 
 export async function saveReview(review: ClinicianReview): Promise<void> {
-  await withDatabase(() => db.reviews.put({ ...review, updatedAt: Date.now() }));
+  await withDatabase(() => db.transaction('rw', db.reviews, () => put(db.reviews, review)));
 }
 
 export async function deleteReview(id: Id): Promise<void> {
-  await withDatabase(() => db.reviews.delete(id));
+  await withDatabase(() => db.transaction('rw', db.reviews, () => remove(db.reviews, id)));
 }

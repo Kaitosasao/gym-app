@@ -33,6 +33,7 @@ export function makeGoal(muscle: Muscle, type: GoalType, startDay: DayKey): Musc
     bringUp: false,
     startDay,
     endDay: null,
+    updatedAt: 0,
   };
 }
 
@@ -41,7 +42,8 @@ export function currentGoals(goals: readonly MuscleGoal[]): Record<Muscle, Muscl
   const result = {} as Record<Muscle, MuscleGoal>;
   for (const muscle of MUSCLES) {
     const open = goals.filter((g) => g.muscle === muscle && g.endDay === null);
-    open.sort((a, b) => (a.startDay < b.startDay ? 1 : -1));
+    // Two devices can each have started one on the same day: the newest change counts.
+    open.sort((a, b) => (a.startDay === b.startDay ? b.updatedAt - a.updatedAt : a.startDay < b.startDay ? 1 : -1));
     result[muscle] = open[0] ?? { ...makeGoal(muscle, 'general', '1970-01-01'), id: `default-${muscle}` };
   }
   return result;

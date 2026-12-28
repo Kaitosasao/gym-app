@@ -1,6 +1,7 @@
 import { newId } from '@/domain/ids';
 import type { Id, Program, Routine, RoutineItem } from '@/domain/types';
 import { db, withDatabase } from './db';
+import { getLiving, isDeleted, put, putAll, remove } from './write';
 
 /** An empty routine, not saved yet. */
 export function blankRoutine(name = '', items: RoutineItem[] = []): Routine {
@@ -24,14 +25,8 @@ const nextOrder = async (): Promise<number> => ((await db.routines.orderBy('orde
 export async function saveRoutine(routine: Routine): Promise<Routine> {
   return await withDatabase(() =>
     db.transaction('rw', db.routines, async () => {
-      const known = await db.routines.get(routine.id);
-      const saved: Routine = {
-        ...routine,
-        order: known?.order ?? (await nextOrder()),
-        updatedAt: Date.now(),
-      };
-      await db.routines.put(saved);
-      return saved;
+      const known = await getLiving(db.routines, routine.id);
+      return await put(db.routines, { ...routine, order: known?.order ?? (await nextOrder()) });
     }),
   );
 }
@@ -40,14 +35,14 @@ export async function saveRoutine(routine: Routine): Promise<Routine> {
 export async function deleteRoutine(id: Id): Promise<(() => Promise<void>) | null> {
   const removed = await withDatabase(() =>
     db.transaction('rw', db.routines, async () => {
-      const routine = await db.routines.get(id);
-      if (routine) await db.routines.delete(id);
+      const routine = await getLiving(db.routines, id);
+      if (routine) await remove(db.routines, id);
       return routine ?? null;
     }),
   );
   if (!removed) return null;
   return async () => {
-    await withDatabase(() => db.routines.put(removed));
+    await withDatabase(() => db.transaction('rw', db.routines, () => put(db.routines, removed)));
   };
 }
 
@@ -63,7 +58,11 @@ export async function duplicateRoutine(routine: Routine): Promise<Routine> {
 export async function reorderRoutines(ids: readonly Id[]): Promise<void> {
   await withDatabase(() =>
     db.transaction('rw', db.routines, async () => {
-      for (const [order, id] of ids.entries()) await db.routines.update(id, { order });
+      const rows = await db.routines.bulkGet([...ids]);
+      await putAll(
+        db.routines,
+        rows.flatMap((r, order) => (r && !isDeleted(r) && r.order !== order ? [{ ...r, order }] : [])),
+      );
     }),
   );
 }
@@ -87,8 +86,7 @@ export async function addProgram(program: Program): Promise<Routine[]> {
           updatedAt: now,
         }),
       );
-      await db.routines.bulkPut(added);
-      return added;
+      return await putAll(db.routines, added);
     }),
   );
 }

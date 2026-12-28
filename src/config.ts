@@ -10,4 +10,4 @@ export const APP_DESCRIPTION = 'A gym log that lives on your phone. No account, 
 export const DB_NAME = 'gym-app';
 
 /** Bumped when the backup file layout changes. */
-export const BACKUP_FORMAT = 1;
+export const BACKUP_FORMAT = 2;

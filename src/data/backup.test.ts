@@ -15,7 +15,7 @@ const { updateSettings } = await import('./settings');
 const bytes = (...n: number[]) => new Uint8Array(n).buffer as ArrayBuffer;
 const photo: Photo = {
   id: 'p1', day: '2026-01-01', angle: 'front', note: 'hi', bringUp: ['calves'], width: 3, height: 4,
-  mime: 'image/jpeg', thumb: bytes(1, 2, 3), createdAt: 1,
+  mime: 'image/jpeg', thumb: bytes(1, 2, 3), createdAt: 1, updatedAt: 1,
 };
 const done = () => ({ ...workout('2026-01-01', [entry('bench', [set(60, 8)])]), id: 'w1', status: 'done' as const });
 

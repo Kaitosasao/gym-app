@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { HeartChart } from '@/charts';
-import { db } from '@/data/db';
+import { loadWorkoutHeart } from '@/data/health';
 import { Live, useLive } from '@/data/live';
 import { workoutMinutes } from '@/domain/sessions';
 import type { Workout } from '@/domain/types';
@@ -8,7 +8,7 @@ import { Card, Section, Stat, StatRow } from '@/ui';
 
 /** Heart rate during a workout. Shows nothing without readings. */
 export function WorkoutHeartCard({ workout }: { workout: Workout }) {
-  const store = useMemo(() => new Live(async () => (await db.workoutHearts.get(workout.id)) ?? null), [workout.id]);
+  const store = useMemo(() => new Live(() => loadWorkoutHeart(workout.id)), [workout.id]);
   const heart = useLive(store);
   if (!heart || heart.points.length < 2) return null;
   const sets = workout.entries.flatMap((e) => e.sets);
