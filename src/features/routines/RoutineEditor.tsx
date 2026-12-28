@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Repeat2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Link2, Plus, Repeat2, Trash2, Unlink2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { clearDraft, readDraft, writeDraft } from '@/data/drafts';
 import { blankRoutine, saveRoutine } from '@/data/routines';
@@ -9,6 +9,7 @@ import { effortChoices, effortName } from '@/domain/effort';
 import { exerciseOr } from '@/domain/exercises';
 import { shows } from '@/domain/parts';
 import { newRoutineItem, restSecondsFor } from '@/domain/goals';
+import { linkable, linkWithNext, moveLinked, partnerOf, supersetText, tidySupersets, unlink } from '@/domain/superset';
 import type { Exercise, Id, ProgressionMethod, Routine, RoutineItem } from '@/domain/types';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
 import { madeFor, makeOwnExercise, takeExercises } from '@/features/exercises/ownExercise';
@@ -46,7 +47,7 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
     const fresh = made.ids.map((id) => newRoutineItem(exerciseOr(exercises, id), goals));
     return {
       ...start,
-      items: made.replace ? start.items.map((i) => (i.id === made.replace ? (fresh[0] as RoutineItem) : i)) : [...start.items, ...fresh],
+      items: made.replace ? start.items.map((i) => (i.id === made.replace ? { ...(fresh[0] as RoutineItem), superset: i.superset ?? null } : i)) : [...start.items, ...fresh],
     };
   });
   useEffect(() => void takeExercises(key), [key]);
@@ -57,12 +58,7 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
   const change = (c: Partial<Routine>) => setDraft((d) => ({ ...d, ...c }));
   const setItem = (id: Id, c: Partial<RoutineItem>) =>
     setDraft((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...c } : i)) }));
-  const move = (index: number, by: 1 | -1) => {
-    const items = [...draft.items];
-    const [item] = items.splice(index, 1);
-    items.splice(index + by, 0, item as RoutineItem);
-    change({ items });
-  };
+  const move = (id: Id, by: 1 | -1) => change({ items: moveLinked(draft.items, id, by) });
   // Kept on every change, so closing the app or going back loses nothing.
   useEffect(() => {
     if (draft === original || closed.current) return;
@@ -156,14 +152,14 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
                 <Row
                   key={item.id}
                   title={name}
-                  detail={describeTarget(item)}
+                  detail={[describeTarget(item), supersetText(draft.items, item.id, exercises)].filter(Boolean).join(' · ')}
                   onClick={() => setEditing(item.id)}
                   trailing={
                     <>
-                      <IconButton label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                      <IconButton label={`Move ${name} up`} disabled={i === 0} onClick={() => move(item.id, -1)}>
                         <ArrowUp size={18} aria-hidden />
                       </IconButton>
-                      <IconButton label={`Move ${name} down`} disabled={i === draft.items.length - 1} onClick={() => move(i, 1)}>
+                      <IconButton label={`Move ${name} down`} disabled={i === draft.items.length - 1} onClick={() => move(item.id, 1)}>
                         <ArrowDown size={18} aria-hidden />
                       </IconButton>
                     </>
@@ -188,7 +184,7 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
         onPick={(ids) => {
           const fresh = ids.map((id) => newRoutineItem(exerciseOr(exercises, id), goals));
           if (picking === 'add') change({ items: [...draft.items, ...fresh] });
-          else change({ items: draft.items.map((i) => (i.id === picking ? (fresh[0] as RoutineItem) : i)) });
+          else change({ items: draft.items.map((i) => (i.id === picking ? { ...(fresh[0] as RoutineItem), superset: i.superset ?? null } : i)) });
         }}
       />
       {open && (
@@ -197,6 +193,9 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
           item={open}
           exercise={exerciseOr(exercises, open.exerciseId)}
           usualRest={restSecondsFor(exerciseOr(exercises, open.exerciseId), goals)}
+          superset={supersetText(draft.items, open.id, exercises)}
+          below={linkable(draft.items, open.id) && exerciseOr(exercises, linkable(draft.items, open.id)?.exerciseId ?? '').name}
+          onLink={() => change({ items: partnerOf(draft.items, open.id) ? unlink(draft.items, open.id) : linkWithNext(draft.items, open.id) })}
           onChange={(c) => setItem(open.id, c)}
           onReplace={() => {
             setEditing(null);
@@ -204,7 +203,7 @@ function Editing({ original, isNew }: { original: Routine; isNew: boolean }) {
           }}
           onRemove={() => {
             setEditing(null);
-            change({ items: draft.items.filter((i) => i.id !== open.id) });
+            change({ items: tidySupersets(draft.items.filter((i) => i.id !== open.id)) });
           }}
           onClose={() => {
             // Typed the wrong way round: swap instead of complaining.
@@ -225,6 +224,9 @@ function ItemSheet({
   item,
   exercise,
   usualRest,
+  superset,
+  below,
+  onLink,
   onChange,
   onReplace,
   onRemove,
@@ -233,6 +235,10 @@ function ItemSheet({
   item: RoutineItem;
   exercise: Exercise;
   usualRest: number;
+  superset: string;
+  /** The next exercise, if this one can be linked to it. */
+  below: string | null;
+  onLink: () => void;
   onChange: (change: Partial<RoutineItem>) => void;
   onReplace: () => void;
   onRemove: () => void;
@@ -264,7 +270,7 @@ function ItemSheet({
           </div>
         )}
         <Select
-          label="Rest after each set"
+          label={superset ? 'Rest after both' : 'Rest after each set'}
           value={item.restSec === null ? 'usual' : String(item.restSec)}
           onChange={(v) => onChange({ restSec: v === 'usual' ? null : Number(v) })}
           options={[
@@ -272,6 +278,14 @@ function ItemSheet({
             ...rests.map((s) => ({ value: String(s), label: describeRest(s) })),
           ]}
         />
+        {(superset || (below && shows(settings, 'setExtras'))) && (
+          <div>
+            <Button full icon={superset ? <Unlink2 size={18} aria-hidden /> : <Link2 size={18} aria-hidden />} onClick={onLink}>
+              {superset ? 'Undo superset' : `Superset with ${below}`}
+            </Button>
+            <p className={styles.small}>{superset ? `${superset}. One set of each, then rest. The longest rest of the two counts.` : 'One set of each, then rest.'}</p>
+          </div>
+        )}
         {!timed && (
           <>
             {(item.method !== null || shows(settings, 'setExtras')) && <Select

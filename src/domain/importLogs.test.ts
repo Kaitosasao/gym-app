@@ -92,6 +92,13 @@ grip",2,"dropset",40,8,,0,9.5`;
     expect(w!.entries[0]!.note).toBe('wide\ngrip');
     expect(w!.entries[0]!.sets.map((s) => [s.kind, s.rpe])).toEqual([['warmup', null], ['working', 10], ['drop', 9.5]]);
   });
+  it('keeps supersets of two', () => {
+    const head = '"title","start_time","end_time","exercise_title","superset_id","set_type","weight_kg","reps"';
+    const row = (name: string, superset: string) => `"A","22 Dec 2025, 08:00","22 Dec 2025, 08:37","${name}","${superset}","normal",20,10`;
+    const log = readLog([head, row('Row', '0'), row('Press', '0'), row('Curl', ''), row('Dip', '1')].join('\n'), 'metric');
+    const [w] = toWorkouts(log, (name) => name, () => 'weightReps');
+    expect(w!.entries.map((e) => e.superset)).toEqual(['0', '0', null, null]);
+  });
   it('turns into workouts with a key that stays the same', () => {
     const log = readLog(hevy, 'metric');
     const make = () => toWorkouts(log, () => 'bench-press-barbell', () => 'weightReps')[0]!;

@@ -28,6 +28,7 @@ import type {
   WorkoutEntry,
   WorkoutSet,
 } from './types';
+import { moveLinked, partnerOf, straightOnTo, tidySupersets } from './superset';
 import { heavier, KG_PER_LB, sameWeight } from './units';
 
 /**
@@ -191,6 +192,7 @@ export function buildEntry(
 function finalise(workout: Workout, now: Timestamp): Workout {
   return {
     ...workout,
+    entries: tidySupersets(workout.entries),
     exerciseIds: [...new Set(workout.entries.map((e) => e.exerciseId))],
     updatedAt: now,
   };
@@ -204,7 +206,7 @@ export function startWorkout(
   const entries = (routine?.items ?? []).flatMap((item) => {
     const exercise = ctx.exercises.get(item.exerciseId);
     if (!exercise) return [];
-    return [{ ...buildEntry(exercise, item, ctx), note: '' }];
+    return [{ ...buildEntry(exercise, item, ctx), note: '', superset: item.superset ?? null }];
   });
   return finalise(
     {
@@ -282,26 +284,27 @@ export function removeEntry(workout: Workout, entryId: Id): Workout {
   );
 }
 
-/** Move an entry one place up (-1) or down (+1), or any distance. */
-export function moveEntry(workout: Workout, entryId: Id, by: number): Workout {
-  const from = workout.entries.findIndex((e) => e.id === entryId);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= workout.entries.length) return workout;
-  const entries = [...workout.entries];
-  const [moved] = entries.splice(from, 1);
-  entries.splice(to, 0, moved as WorkoutEntry);
-  return { ...workout, entries };
+/** Move an entry one place up (-1) or down (+1). A superset moves as one. */
+export function moveEntry(workout: Workout, entryId: Id, by: 1 | -1): Workout {
+  const entries = moveLinked(workout.entries, entryId, by);
+  return entries.every((e, i) => e.id === workout.entries[i]?.id) ? workout : { ...workout, entries };
 }
 
 /**
  * Swap an exercise for another. Sets already done stay with the exercise they
- * were done on; the new exercise takes over what was left.
+ * were done on; the new exercise takes over what was left, and the place in a
+ * superset.
  */
 export function replaceEntry(workout: Workout, entryId: Id, next: WorkoutEntry): Workout {
-  const entries = workout.entries.flatMap((e) => {
+  const partner = partnerOf(workout.entries, entryId);
+  const entries = workout.entries.flatMap((e, i) => {
     if (e.id !== entryId) return [e];
     const done = e.sets.filter(isDone);
-    return done.length > 0 ? [{ ...e, sets: done }, next] : [next];
+    const taken = { ...next, superset: e.superset ?? null };
+    if (done.length === 0) return [taken];
+    const old = { ...e, sets: done, superset: null };
+    // The new one has to end up next to the other half.
+    return partner && workout.entries[i - 1] === partner ? [taken, old] : [old, taken];
   });
   return finalise({ ...workout, entries }, workout.updatedAt);
 }
@@ -390,12 +393,13 @@ export function completeSet(
     limitWarnings: warnings,
   }));
 
-  // No rest before a drop set, or between the left and right side of a pair.
+  // No rest before a drop set, between the left and right side of a pair, or
+  // before the other half of a superset.
   const following = entry.sets.slice(index + 1).find((s) => !isDone(s));
   const straightOn =
     following !== undefined &&
     (following.kind === 'drop' || (set.side === 'left' && following.side === 'right'));
-  if (restSec <= 0 || set.kind === 'warmup' || straightOn) return { ...next, rest: null };
+  if (restSec <= 0 || set.kind === 'warmup' || straightOn || straightOnTo(next, entryId)) return { ...next, rest: null };
   return { ...next, rest: { entryId, startedAt: now, endsAt: now + restSec * 1000 } };
 }
 
@@ -505,7 +509,7 @@ export function finishWorkout(workout: Workout, endedAt: Timestamp): Workout {
 
 /** Routine items that would recreate this workout. */
 export function itemsFromWorkout(workout: Workout, routine: Routine | null = null): RoutineItem[] {
-  return workout.entries
+  return tidySupersets(workout.entries
     .filter((e) => e.sets.some((s) => s.kind !== 'warmup'))
     .map((e) => {
       const known = routine?.items.find((i) => i.exerciseId === e.exerciseId);
@@ -520,15 +524,16 @@ export function itemsFromWorkout(workout: Workout, routine: Routine | null = nul
         targetRpe: known?.targetRpe ?? e.target?.rpe ?? null,
         restSec: known?.restSec ?? e.restSec,
         method: known?.method ?? null,
+        superset: e.superset ?? null,
         note: known?.note ?? '',
       };
-    });
+    }));
 }
 
-/** True if the exercises, their order or the number of sets differ from the routine. */
+/** True if the exercises, their order, supersets or the number of sets differ from the routine. */
 export function differsFromRoutine(workout: Workout, routine: Routine): boolean {
-  const shape = (items: readonly { exerciseId: Id; sets: number }[]) =>
-    items.map((i) => `${i.exerciseId}:${i.sets}`).join('|');
+  const shape = (items: readonly RoutineItem[]) =>
+    items.map((i) => `${i.exerciseId}:${i.sets}:${partnerOf(items, i.id)?.exerciseId ?? ''}`).join('|');
   return shape(itemsFromWorkout(workout, routine)) !== shape(routine.items);
 }
 

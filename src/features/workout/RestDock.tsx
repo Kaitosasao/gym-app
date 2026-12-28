@@ -5,6 +5,7 @@ import { plansStore, useExercises, usePlans, useSettings } from '@/data/stores';
 import { exerciseOr } from '@/domain/exercises';
 import { rulesForExercise } from '@/domain/rehab';
 import { isDone } from '@/domain/sessions';
+import { nextEntry, straightOnTo } from '@/domain/superset';
 import type { Exercise, Id, Workout, WorkoutEntry, WorkoutSet } from '@/domain/types';
 import { formatClock } from '@/domain/units';
 import * as ops from '@/domain/workoutOps';
@@ -33,9 +34,7 @@ function lastDone(workout: Workout): Last | null {
 }
 
 function upNext(workout: Workout, exercises: ReadonlyMap<Id, Exercise>): string {
-  const from = workout.rest ? workout.entries.findIndex((e) => e.id === workout.rest?.entryId) : 0;
-  const order = [...workout.entries.slice(Math.max(0, from)), ...workout.entries.slice(0, Math.max(0, from))];
-  const next = order.find((e) => e.sets.some((s) => !isDone(s)));
+  const next = nextEntry(workout, workout.rest?.entryId ?? null);
   return next ? `Next: ${exerciseOr(exercises, next.exerciseId).name}` : 'That was the last set';
 }
 
@@ -102,7 +101,8 @@ export function RestDock({ workout, log }: { workout: Workout; log: Log }) {
     now - (last.set.completedAt as number) < RATE_MS;
   const askPain = recent && rules?.painStop !== null && last.set.pain === null;
   const askEffort = recent && last.set.rpe === null;
-  if (!showRest && !askPain && !askEffort) return null;
+  const straight = recent && !showRest && last ? straightOnTo(workout, last.entry.id) : null;
+  if (!showRest && !askPain && !askEffort && !straight) return null;
 
   const change = (fn: (w: Workout) => Workout) => void attempt('Couldn’t save that.', () => log.change(fn));
   const left = rest ? Math.ceil((rest.endsAt - now) / 1000) : 0;
@@ -119,6 +119,7 @@ export function RestDock({ workout, log }: { workout: Workout; log: Log }) {
   return (
     <div className={styles.dock} data-dock>
       {showRest && <RestRow workout={workout} log={log} />}
+      {straight && <p role="status">Straight on: <b>{exerciseOr(exercises, straight.exerciseId).name}</b></p>}
       {askPain && (
         <div>
           <p className={styles.question}>Pain during that set, 0 to 10?</p>

@@ -1,6 +1,7 @@
 import { newId } from '@/domain/ids';
 import type { CustomExercise, Exercise, Id, MuscleWeights, Routine, RoutineItem, Weekday } from '@/domain/types';
 import { EQUIPMENT, MUSCLES } from '@/domain/types';
+import { tidySupersets } from '@/domain/superset';
 import { LIBRARY_BY_ID } from '@/library/exercises';
 
 /** A routine as a file, to send to a friend or keep. */
@@ -120,6 +121,7 @@ export function readRoutineFile(
         targetRpe: typeof item.targetRpe === 'number' && item.targetRpe >= 5 && item.targetRpe <= 10 ? item.targetRpe : null,
         restSec: whole(item.restSec, 0, 3600),
         method: (['repRange', 'linear', 'manual'] as const).find((m) => m === item.method) ?? null,
+        superset: text(item.superset, 50) || null,
         note: text(item.note, 2000),
       },
     ];
@@ -133,7 +135,7 @@ export function readRoutineFile(
       name: text(routine.name, 100).trim() || 'Routine',
       note: text(routine.note, 2000),
       weekdays: [...new Set(weekdays)],
-      items,
+      items: tidySupersets(items),
     },
     exercises: needed,
   };

@@ -214,6 +214,8 @@ export interface WorkoutEntry {
   /** Rest after each set for this entry. null = work it out from defaults. */
   restSec: number | null;
   note: string;
+  /** Shared with the exercise next to it: one set of each, then rest. */
+  superset?: Id | null;
   /** Left and right are kept as separate sets. */
   splitSides: boolean;
   suggestions: EntrySuggestion[];
@@ -274,6 +276,8 @@ export interface RoutineItem {
   restSec: number | null;
   /** null = follow the goal of the exercise's main muscle. */
   method: ProgressionMethod | null;
+  /** Shared with the exercise next to it: one set of each, then rest. */
+  superset?: Id | null;
   note: string;
 }
 

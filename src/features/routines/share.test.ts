@@ -16,6 +16,11 @@ const library = mergeExercises(LIBRARY, [], []) as ReadonlyMap<string, Exercise>
 const withMine = mergeExercises(LIBRARY, [mine], []) as ReadonlyMap<string, Exercise>;
 
 describe('routine files', () => {
+  it('keeps a superset, and drops half of one', async () => {
+    const linked = [{ ...item('squat-barbell'), superset: 's' }, { ...item('leg-press'), superset: 's' }, { ...item('squat-barbell'), superset: 'alone' }];
+    const got = readRoutineFile(await routineFile(blankRoutine('Legs', linked), library).text(), library);
+    expect(got.routine.items.map((i) => i.superset)).toEqual(['s', 's', null]);
+  });
   it('survives the trip, including exercises the sender made', async () => {
     const routine = { ...blankRoutine('Legs / day', [item('squat-barbell'), item('my-own')]), weekdays: [1 as const] };
     const file = routineFile(routine, withMine);
@@ -23,7 +28,7 @@ describe('routine files', () => {
     const got = readRoutineFile(await file.text(), library);
     expect(got.routine.name).toBe('Legs / day');
     expect(got.routine.weekdays).toEqual([1]);
-    expect(got.routine.items.map(({ id: _id, ...i }) => i)).toEqual(routine.items.map(({ id: _id, ...i }) => i));
+    expect(got.routine.items.map(({ id: _id, ...i }) => i)).toEqual(routine.items.map(({ id: _id, ...i }) => ({ ...i, superset: null })));
     expect(got.exercises.map((e) => e.name)).toEqual(['Sled push']);
     // Someone who already has the exercise doesn't get it twice.
     expect(readRoutineFile(await file.text(), withMine).exercises).toEqual([]);

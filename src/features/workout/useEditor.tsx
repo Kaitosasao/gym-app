@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Columns2, Flame, NotebookPen, Plus, Repeat2, Timer, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Columns2, Flame, Link2, NotebookPen, Plus, Repeat2, Timer, Trash2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useExercises, usePlans, useSettings, useWorkouts } from '@/data/stores';
 import { describeRest, SIDE_NAMES } from '@/domain/describe';
@@ -12,6 +12,7 @@ import { rulesForExercise } from '@/domain/rehab';
 import { isDone, sessionsFor } from '@/domain/sessions';
 import type { EntrySuggestion, ExerciseSession, Id, SetKind, Workout, WorkoutEntry, WorkoutSet } from '@/domain/types';
 import { formatWeight } from '@/domain/units';
+import { linkable, linkWithNext, nextEntry, partnerOf, supersetText, tidySupersets, unlink } from '@/domain/superset';
 import * as ops from '@/domain/workoutOps';
 import { describeSet } from '@/domain/describe';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
@@ -20,7 +21,7 @@ import { attempt, Button, Chips, confirm, MenuSheet, PlateGuide, Segmented, Sele
 import { fieldName, stepValue, textToValue, typeKey } from './cells';
 import { EntryCard, type ActiveCell, type EntryActions } from './EntryCard';
 import styles from './Editor.module.css';
-import { allowedByPlan, askToGoOver, restFor, type Log } from './log';
+import { allowedByPlan, askToGoOver, restAfter, restFor, type Log } from './log';
 import { Pad } from './Pad';
 
 type Picking = { kind: 'add' } | { kind: 'replace'; entryId: Id } | null;
@@ -180,13 +181,22 @@ export function useEditor(
             now: log.now(),
             units: now.current.settings.units,
             rules,
-            restSec: log.live ? restFor(exercise, entry.restSec) : 0,
+            restSec: log.live ? restAfter(latest, entry, now.current.exercises) : 0,
           }),
         ),
       );
       if (!saved) return;
       setActive(null);
       if (!log.live) return;
+      // In a superset the next set is on another card, so bring it into view.
+      const following = partnerOf(saved.entries, entryId) && nextEntry(saved, entryId);
+      if (following && following.id !== entryId) {
+        requestAnimationFrame(() =>
+          document
+            .querySelector(`[data-entry="${following.id}"] [aria-pressed="false"][aria-label^="Log "]`)
+            ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+        );
+      }
       const sessions = sessionsFor(exercise.id, now.current.history, { excludeWorkoutId: saved.id });
       const mine = saved.entries.filter((e) => e.exerciseId === exercise.id).flatMap((e) => e.sets);
       const done = mine.find((s) => s.id === setId);
@@ -300,6 +310,7 @@ export function useEditor(
   const entryExercise = entryOpen ? exerciseOr(exercises, entryOpen.exerciseId) : null;
   const setOpenNow = open?.kind === 'set' ? entryOpen?.sets.find((s) => s.id === open.setId) : undefined;
   const at = entryOpen ? workout.entries.indexOf(entryOpen) : -1;
+  const below = entryOpen ? linkable(workout.entries, entryOpen.id) : null;
   const change = (fn: (w: Workout) => Workout) => void attempt(COULDNT, () => log.change(fn));
 
   const warmups = () => {
@@ -330,15 +341,16 @@ export function useEditor(
     }
     const index = at;
     const removed = entryOpen;
+    const other = partnerOf(workout.entries, removed.id)?.id;
     change((w) => ops.removeEntry(w, removed.id));
     toast('Exercise removed.', {
       action: {
         label: 'Undo',
         run: () =>
           change((w) => {
-            const entries = [...w.entries];
+            const entries = w.entries.map((e) => (e.id === other ? { ...e, superset: removed.superset ?? null } : e));
             entries.splice(index, 0, removed);
-            return { ...w, entries, exerciseIds: [...new Set(entries.map((e) => e.exerciseId))] };
+            return { ...w, entries: tidySupersets(entries), exerciseIds: [...new Set(entries.map((e) => e.exerciseId))] };
           }),
       },
     });
@@ -356,6 +368,7 @@ export function useEditor(
             sessions={past.get(entry.exerciseId)}
             plans={plans}
             settings={settings}
+            superset={supersetText(workout.entries, entry.id, exercises)}
             active={active?.entryId === entry.id ? active : null}
             advise={log.advise}
             actions={actions}
@@ -413,6 +426,18 @@ export function useEditor(
                   icon: <Repeat2 size={20} />,
                   onSelect: () => setPicking({ kind: 'replace', entryId: entryOpen.id }),
                 },
+                partnerOf(workout.entries, entryOpen.id)
+                  ? {
+                      label: 'Undo superset',
+                      icon: <Unlink2 size={20} />,
+                      onSelect: () => change((w) => ({ ...w, entries: unlink(w.entries, entryOpen.id) })),
+                    }
+                  : below && shows(settings, 'setExtras') && {
+                      label: 'Superset with the next one',
+                      detail: exerciseOr(exercises, below.exerciseId).name,
+                      icon: <Link2 size={20} />,
+                      onSelect: () => change((w) => ({ ...w, entries: linkWithNext(w.entries, entryOpen.id) })),
+                    },
                 at > 0 && {
                   label: 'Move up',
                   icon: <ArrowUp size={20} />,

@@ -2,6 +2,7 @@ import { dayKey } from './dates';
 import { newId } from './ids';
 import { parseCsv } from './csv';
 import { clampRpe } from './effort';
+import { tidySupersets } from './superset';
 import type { Id, Metric, SetKind, Units, Workout, WorkoutSet } from './types';
 import { KG_PER_LB, METERS_PER_MILE } from './units';
 
@@ -25,7 +26,7 @@ export interface ImportedWorkout {
   startedAt: number;
   endedAt: number;
   note: string;
-  entries: { name: string; note: string; sets: ImportedSet[] }[];
+  entries: { name: string; note: string; superset?: string; sets: ImportedSet[] }[];
 }
 
 export interface ImportedLog {
@@ -162,7 +163,8 @@ export function readLog(text: string, unitIfUnknown: Units): ImportedLog {
     if (order === 'rest timer') continue;
     let entry = workout.entries.at(-1);
     if (!entry || entry.name !== exercise) {
-      entry = { name: exercise, note: '', sets: [] };
+      const superset = cols.get(row, 'superset_id');
+      entry = { name: exercise, note: '', ...(superset ? { superset } : {}), sets: [] };
       workout.entries.push(entry);
     }
     const note = cols.get(row, 'exercise_notes', 'exercise notes', 'notes');
@@ -242,7 +244,7 @@ export function toWorkouts(log: ImportedLog, idFor: (name: string) => Id, metric
     // The files don't say when each set was done, so spread them over the session.
     const gap = Math.max(1000, Math.min(180_000, (w.endedAt - w.startedAt) / (total + 1)));
     let n = 0;
-    const entries = w.entries.map((e) => {
+    const entries = tidySupersets(w.entries.map((e) => {
       const exerciseId = idFor(e.name);
       const plain = metricOf(exerciseId) !== 'weightReps';
       return {
@@ -251,6 +253,7 @@ export function toWorkouts(log: ImportedLog, idFor: (name: string) => Id, metric
         target: null,
         restSec: null,
         note: e.note,
+        superset: e.superset ?? null,
         splitSides: false,
         suggestions: [],
         sets: e.sets.map((s): WorkoutSet => {
@@ -269,7 +272,7 @@ export function toWorkouts(log: ImportedLog, idFor: (name: string) => Id, metric
           };
         }),
       };
-    });
+    }));
     return {
       id: newId(),
       name: w.name,

@@ -1,4 +1,4 @@
-import { Check, Flame, NotebookPen, OctagonAlert, Plus, TriangleAlert, X } from 'lucide-react';
+import { Check, Flame, Link2, NotebookPen, OctagonAlert, Plus, TriangleAlert, X } from 'lucide-react';
 import { memo } from 'react';
 import { describeRest, describeSet, describeTarget, SIDE_NAMES } from '@/domain/describe';
 import { effortText } from '@/domain/effort';
@@ -58,6 +58,7 @@ export const EntryCard = memo(function EntryCard({
   active,
   records,
   advise,
+  superset,
   actions,
 }: {
   entry: WorkoutEntry;
@@ -70,6 +71,8 @@ export const EntryCard = memo(function EntryCard({
   records: ReadonlySet<Id>;
   /** Show what to lift next. Not when changing an old workout. */
   advise: boolean;
+  /** Which exercise this one alternates with, in words. */
+  superset: string;
   actions: EntryActions;
 }) {
   const { units } = settings;
@@ -88,7 +91,7 @@ export const EntryCard = memo(function EntryCard({
   ].filter(Boolean);
 
   return (
-    <section className={styles.card} aria-label={exercise.name}>
+    <section className={styles.card} aria-label={exercise.name} data-entry={entry.id}>
       <header className={styles.head}>
         <div className={styles.names}>
           <h2 className={styles.name}>
@@ -103,6 +106,12 @@ export const EntryCard = memo(function EntryCard({
         </IconButton>
       </header>
 
+      {superset && (
+        <p className={styles.line}>
+          <Link2 size={17} aria-hidden />
+          <span>{superset}. Rest after both.</span>
+        </p>
+      )}
       {rules.blocked !== null && (
         <p className={cx(styles.line, styles.stop)}>
           <OctagonAlert size={17} aria-hidden />

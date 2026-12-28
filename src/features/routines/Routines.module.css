@@ -15,3 +15,9 @@
   flex-direction: column;
   gap: var(--gap-4);
 }
+
+.small {
+  margin-top: var(--gap-1);
+  color: var(--ink-2);
+  font-size: var(--text-small);
+}

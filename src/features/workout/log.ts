@@ -4,6 +4,8 @@ import { activeWorkoutStore, goalsStore, plansStore, settingsStore } from '@/dat
 import { addAuditNote } from '@/data/rehab';
 import * as data from '@/data/workouts';
 import { restSecondsFor } from '@/domain/goals';
+import { exerciseOr } from '@/domain/exercises';
+import { partnerOf } from '@/domain/superset';
 import { limitWarnings, NO_RULES, rulesForExercise, type ExerciseRules } from '@/domain/rehab';
 import type { DayKey, Exercise, Id, RehabPlan, SetValues, Workout, WorkoutEntry } from '@/domain/types';
 import { addEntries, buildEntry, replaceEntry, setNumber, type TrainingContext } from '@/domain/workoutOps';
@@ -155,6 +157,12 @@ export async function askToGoOver(
   lastReason.set(entry.id, reason);
   await noteInPlans(exercise, `Logged ${exercise.name} past a limit. ${warnings.join(' ')}`, reason);
   return true;
+}
+
+/** After a superset: the longest rest of the two. */
+export function restAfter(workout: Workout, entry: WorkoutEntry, exercises: ReadonlyMap<Id, Exercise>): number {
+  const both = [entry, partnerOf(workout.entries, entry.id)].filter((e) => e !== null);
+  return Math.max(...both.map((e) => restFor(exerciseOr(exercises, e.exerciseId), e.restSec)));
 }
 
 export function restFor(exercise: Exercise, entryRest: number | null): number {

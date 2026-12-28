@@ -5,6 +5,7 @@ import { formatDay, weekdayName } from '@/domain/dates';
 import { describeRest, describeTarget } from '@/domain/describe';
 import { exerciseOr } from '@/domain/exercises';
 import { restSecondsFor } from '@/domain/goals';
+import { supersetText } from '@/domain/superset';
 import { rulesForExercise } from '@/domain/rehab';
 import type { Id } from '@/domain/types';
 import { start } from '@/features/workout/start';
@@ -77,7 +78,7 @@ export function RoutineScreen({ id }: { id: Id }) {
               key={item.id}
               to={`/exercises/${e.id}`}
               title={e.name}
-              detail={[rest > 0 ? `Rest ${describeRest(rest)}` : '', item.note].filter(Boolean).join(' · ')}
+              detail={[supersetText(routine.items, item.id, exercises), rest > 0 ? `Rest ${describeRest(rest)}` : '', item.note].filter(Boolean).join(' · ')}
               value={describeTarget(item)}
               noChevron
             />

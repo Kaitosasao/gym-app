@@ -12,6 +12,7 @@ import { countDoneSets, isDone, sessionsFor, workoutMinutes, workoutVolumeLoad }
 import type { Id, Workout } from '@/domain/types';
 import { formatLoad, formatMinutes } from '@/domain/units';
 import { itemsFromWorkout } from '@/domain/workoutOps';
+import { partnerOf, supersetText } from '@/domain/superset';
 import { WorkoutHeartCard } from '@/features/health/WorkoutHeartCard';
 import { start } from '@/features/workout/start';
 import { attempt, Button, Card, confirm, EmptyState, goBack, Link, LinkButton, Menu, navigate, Notice, Screen, Stat, StatRow, toast } from '@/ui';
@@ -109,6 +110,7 @@ function Detail({ workout, workouts }: { workout: Workout; workouts: Workout[] }
                 {exercise.name}
               </Link>
             </h2>
+            {partnerOf(workout.entries, entry.id) && <p className={styles.when}>{supersetText(workout.entries, entry.id, exercises)}</p>}
             {entry.note && <p className={styles.when}>{entry.note}</p>}
             <ol className={styles.sets}>
               {entry.sets.filter(isDone).map((set) => {

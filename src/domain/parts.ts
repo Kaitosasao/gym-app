@@ -8,7 +8,7 @@ export const PART_TEXT: Record<AppPart, { name: string; detail: string }> = {
   tape: { name: 'Tape measure and photos', detail: 'Body weight always stays' },
   effort: { name: 'Effort after each set', detail: 'How many reps you had left' },
   easySets: { name: 'Easiest set that still counts', detail: 'A setting for your weekly sets' },
-  setExtras: { name: 'More kinds of sets', detail: 'Drop sets, left and right apart, and how to add weight' },
+  setExtras: { name: 'More kinds of sets', detail: 'Supersets, drop sets, left and right apart, and how to add weight' },
   ideas: { name: 'Worth training next', detail: 'Ideas for muscles that are behind' },
 };
 
