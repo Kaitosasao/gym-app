@@ -4,9 +4,8 @@ import { defineConfig } from 'vite';
 import { installable } from './tools/installable.ts';
 
 /**
- * Builds into /docs at the top of the repository, because GitHub Pages can
- * publish that folder without any extra set-up. All addresses are relative, so
- * the app also works in a subfolder.
+ * Builds into /dist, which Cloudflare publishes (wrangler.jsonc). Never build
+ * into /docs: that is the old app, kept as it was as a safety copy.
  */
 export default defineConfig({
   base: './',
@@ -16,7 +15,7 @@ export default defineConfig({
     __BUILD_TIME__: JSON.stringify(new Date().toISOString().slice(0, 16)),
   },
   build: {
-    outDir: 'docs',
+    outDir: 'dist',
     emptyOutDir: true,
     target: 'safari16.4',
     // The security policy only allows files, not data: addresses.

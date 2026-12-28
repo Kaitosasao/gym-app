@@ -1,0 +1,8 @@
+{
+  // Cloudflare publishes the built app from dist. The name is part of the
+  // address, and an installed app's data belongs to its address: never change it.
+  "name": "gym-app",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./dist" }
+}
