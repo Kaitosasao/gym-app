@@ -108,6 +108,19 @@ export function metricReadiness(
   return { metric, value, week, baseline, level };
 }
 
+/** One reading in words: what it is, what's usual, and how that counts. */
+export function describeMetric({ metric, value, baseline, level }: MetricReadiness): string {
+  const { format, lowIsBad } = HEALTH_METRICS[metric];
+  if (value === null) return 'No reading';
+  if (baseline === null) return `Needs ${BASELINE_MIN_DAYS} days of data first`;
+  const usual = format(baseline.average);
+  if (level === 'normal') return `Normal, usually ${usual}`;
+  return `${level === 'low' ? 'Well' : 'A bit'} ${lowIsBad ? 'below' : 'above'} your usual ${usual}`;
+}
+
+export const SCORE_EXPLAINED =
+  'This is the app’s own comparison, not a Fitbit score. It puts each reading next to your last 28 days. One that’s a bit off doesn’t count, because that happens by chance. It takes two, or one that’s well off.';
+
 export interface Readiness {
   level: ReadinessLevel;
   metrics: MetricReadiness[];

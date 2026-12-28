@@ -1,12 +1,12 @@
 import { RefreshCw } from 'lucide-react';
 import { useHealthDays, useSettings } from '@/data/stores';
 import { addDays, relativeDayInText } from '@/domain/dates';
-import { HEALTH_METRICS, READINESS_TEXT, readinessOn } from '@/domain/readiness';
+import { READINESS_TEXT, readinessOn } from '@/domain/readiness';
 import { shows } from '@/domain/parts';
-import { Button, Card, Section, SectionLink, Stat, StatRow, useToday } from '@/ui';
+import { Button, Card, Section, SectionLink, useToday } from '@/ui';
+import { RecoveryParts } from './RecoveryParts';
 import { useSync } from './useSync';
 
-const SHORT = { hrvMs: 'HRV', restingHr: 'Resting HR', sleepMin: 'Sleep' } as const;
 
 /** Resting heart rate, HRV and sleep next to the user's own normal. Shows nothing without data. */
 export function ReadinessCard() {
@@ -22,17 +22,12 @@ export function ReadinessCard() {
   const known = readiness.metrics.filter((m) => m.value !== null);
   const fresh = days.some((d) => d.day === today);
   return (
-    <Section title="Recovery" action={<SectionLink to="/health">Details</SectionLink>}>
+    <Section title="Recovery" hint="The app’s own comparison with your last 28 days, not a Fitbit score." action={<SectionLink to="/health">Details</SectionLink>}>
       <Card>
         {known.length > 0 ? (
           <>
-            <p><b>{READINESS_TEXT[readiness.level]}</b>{day === today ? '' : ` (${relativeDayInText(day, today)})`}. {readiness.reason}</p>
-            <StatRow>
-              {known.map((m) => (
-                <Stat key={m.metric} label={SHORT[m.metric]} value={HEALTH_METRICS[m.metric].format(m.value as number)} note={m.baseline ? `usually ${HEALTH_METRICS[m.metric].format(m.baseline.average)}` : undefined} />
-              ))}
-            </StatRow>
-            {(readiness.level === 'low' || readiness.level === 'somewhatLow') && <p>How you feel decides. If you’re tired, do fewer sets or a bit less weight.</p>}
+            <p><b>{READINESS_TEXT[readiness.level]}</b>{day === today ? '' : ` (${relativeDayInText(day, today)})`}</p>
+            <RecoveryParts readiness={readiness} />
           </>
         ) : (
           <p>No data for the last two days.</p>

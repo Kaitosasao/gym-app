@@ -40,3 +40,33 @@
   font-size: var(--text-caption);
   overflow-wrap: anywhere;
 }
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+  margin: 0;
+}
+
+.parts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-3);
+}
+
+.parts dt {
+  flex: none;
+  max-width: 40%;
+}
+
+.parts dd {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  text-align: right;
+}
+
+.parts dd span {
+  color: var(--ink-2);
+  font-size: var(--text-small);
+}

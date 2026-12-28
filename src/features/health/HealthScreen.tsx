@@ -14,6 +14,7 @@ import { attempt, Button, Card, confirm, DateField, LinkButton, List, Notice, Nu
 import styles from './Health.module.css';
 import { canKeep, disconnectKept } from './keeper';
 import { forgetToken, takeSignInResult } from './signIn';
+import { RecoveryParts } from './RecoveryParts';
 import { useSync } from './useSync';
 
 const METRICS: HealthMetric[] = ['hrvMs', 'restingHr', 'sleepMin'];
@@ -88,8 +89,8 @@ export function HealthScreen() {
       {days.length > 0 && (
         <Section title={day === today ? 'Today' : 'Yesterday'}>
           <Card>
-            <p><b>{READINESS_TEXT[readiness.level]}.</b> {readiness.reason}</p>
-            <p className={styles.quiet}>Compared with your own last 28 days. It’s a trend, not a diagnosis, and it never changes your workout by itself.</p>
+            <p><b>{READINESS_TEXT[readiness.level]}</b></p>
+            <RecoveryParts readiness={readiness} explain />
           </Card>
         </Section>
       )}

@@ -79,7 +79,7 @@ describe('other records', () => {
     const w = workout('2026-01-01', [entry('bench', [{ ...set(60, 8), pain: 3, heart: { peak: 140, after60: null }, limitWarnings: ['over'] }])]);
     w.painAfter = 2;
     const sent = withoutPrivateParts(w, { health: false, rehab: false });
-    expect(JSON.stringify(sent)).not.toMatch(/140|over/);
+    expect(sent.entries[0]!.sets[0]).toMatchObject({ pain: null, heart: null, limitWarnings: [] });
     expect(sent.painAfter).toBeNull();
     expect(keepPrivateParts(sent, w, ['health', 'rehab'])).toEqual(w);
     expect(withoutPrivateParts(w, { health: true, rehab: true })).toBe(w);

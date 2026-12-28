@@ -4,12 +4,14 @@ import { useHealthDays, useSettings, useWorkouts } from '@/data/stores';
 import { addDays, formatDay, startOfWeek } from '@/domain/dates';
 import { averageRpe, effortText } from '@/domain/effort';
 import { average, HEALTH_METRICS, valuesBetween, type HealthMetric } from '@/domain/readiness';
+import { SLEEP_LIFT_MIN, sleepAndLifting } from '@/domain/sleepLift';
 import { isDone } from '@/domain/sessions';
-import { formatNumber } from '@/domain/units';
+import { formatMinutes, formatNumber } from '@/domain/units';
 import { workoutsBetween } from '@/domain/volume';
-import { Card, EmptyState, LinkButton, Notice, Screen, Section, Segmented, useToday } from '@/ui';
+import { Card, EmptyState, LinkButton, Notice, Screen, Section, Segmented, Stat, StatRow, useToday } from '@/ui';
 
 const WEEKS = 12;
+const percent = (v: number): string => `${v >= 0 ? '+' : '−'}${formatNumber(Math.abs(v) * 100, 1)}%`;
 const METRICS: { value: HealthMetric; label: string }[] = [
   { value: 'hrvMs', label: 'HRV' },
   { value: 'restingHr', label: 'Resting HR' },
@@ -36,6 +38,7 @@ export function RecoveryScreen() {
       }),
     [first, workouts, days, metric],
   );
+  const sleep = useMemo(() => sleepAndLifting(workouts ?? [], days ?? []), [workouts, days]);
   if (!days || !workouts) return <Screen title="Training and recovery" back="/progress"><span /></Screen>;
   if (days.length === 0) {
     return (
@@ -66,6 +69,30 @@ export function RecoveryScreen() {
             />
           ) : (
             <p>No {info.name === 'HRV' ? 'HRV' : info.name.toLowerCase()} in the last {WEEKS} weeks.</p>
+          )}
+        </Card>
+      </Section>
+      <Section title="Lifting after a long or short night" hint="Each lift next to your own average on that exercise around the same time. This doesn’t prove that sleep is the cause.">
+        <Card>
+          {sleep.result === null ? (
+            <p>Not enough data yet: {sleep.workouts} of at least {SLEEP_LIFT_MIN} workouts with sleep the night before.</p>
+          ) : (
+            <>
+              <p>
+                <b>
+                  {!sleep.result.clear
+                    ? 'No clear difference.'
+                    : sleep.result.afterMore > sleep.result.afterLess
+                      ? 'You lifted a bit more after longer nights.'
+                      : 'You lifted a bit less after longer nights.'}
+                </b>{' '}
+                Based on {sleep.workouts} workouts.
+              </p>
+              <StatRow>
+                <Stat label={`${formatMinutes(sleep.result.splitMin)} or more`} value={percent(sleep.result.afterMore)} />
+                <Stat label="Less than that" value={percent(sleep.result.afterLess)} />
+              </StatRow>
+            </>
           )}
         </Card>
       </Section>

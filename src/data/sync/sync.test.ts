@@ -302,14 +302,14 @@ describe('private groups', () => {
     await db.injuries.put({ id: 'i', name: 'private', side: null, sinceDay: null, note: '', updatedAt: 1 });
     await sync();
     expect([...server.rows.keys()].sort()).toEqual(['settings:app', 'workouts:a']);
-    expect(JSON.stringify(server.rows.get('workouts:a'))).not.toMatch(/171|"pain":7|"painAfter":6/);
+    expect(JSON.stringify(server.rows.get('workouts:a')?.data)).not.toMatch(/"peak"|"pain":7|"painAfter":6/);
     expect(await db.workouts.get('a')).toEqual(w);
 
     await setShare('health', true);
     await setShare('rehab', true);
     await sync();
     expect([...server.rows.keys()].sort()).toEqual(['healthDays:2026-01-01', 'injuries:i', 'settings:app', 'workouts:a']);
-    expect(JSON.stringify(server.rows.get('workouts:a'))).toMatch(/171/);
+    expect(JSON.stringify(server.rows.get('workouts:a'))).toMatch(/"peak":171/);
   });
 
   it('a device that doesn’t share pain can’t wipe it from one that does', async () => {
